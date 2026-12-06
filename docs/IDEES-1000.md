@@ -2,7 +2,7 @@
 
 Liste de fonctionnalités **qui n'existent pas encore** dans la plateforme (ce qui est déjà en place n'est pas repris : inscription par code renouvelé, dossier personnel, envoi de fichiers et de dossiers, renommer / déplacer / supprimer, éditeur texte, liens de partage, de téléchargement, de lecture directe et de site, ZIP, quotas par défaut et par membre, rôles admin / modérateur, suspension, journal, domaine des contenus `files.yabiso.cloud`…).
 
-Cochez une case (`[x]`) quand une fonctionnalité est réalisée. Lot 1 réalisé : 31 idées cochées.
+Cochez une case (`[x]`) quand une fonctionnalité est réalisée. Lot 1 : 31 idées ; lot 2 (hébergement de sites statiques, nouveau gestionnaire de fichiers) : 42 idées — 73 idées cochées au total.
 
 ## Sommaire
 
@@ -36,27 +36,27 @@ Cochez une case (`[x]`) quand une fonctionnalité est réalisée. Lot 1 réalis�
 
 - [x] **1.** Copier / dupliquer un fichier ou un dossier
 - [ ] **2.** Couper-coller entre dossiers (presse-papiers interne)
-- [ ] **3.** Glisser-déposer un élément sur un dossier pour le déplacer
-- [ ] **4.** Glisser-déposer vers le fil d'Ariane pour remonter d'un niveau
-- [ ] **5.** Sélection multiple avec Maj+clic
-- [ ] **6.** Sélection multiple avec Ctrl/Cmd+clic
+- [x] **3.** Glisser-déposer un élément sur un dossier pour le déplacer
+- [x] **4.** Glisser-déposer vers le fil d'Ariane pour remonter d'un niveau
+- [x] **5.** Sélection multiple avec Maj+clic
+- [x] **6.** Sélection multiple avec Ctrl/Cmd+clic
 - [ ] **7.** Sélection par rectangle à la souris
-- [ ] **8.** Raccourci Ctrl+A pour tout sélectionner
-- [ ] **9.** Touche Suppr pour supprimer la sélection
-- [ ] **10.** Touche F2 pour renommer
+- [x] **8.** Raccourci Ctrl+A pour tout sélectionner
+- [x] **9.** Touche Suppr pour supprimer la sélection
+- [x] **10.** Touche F2 pour renommer
 - [ ] **11.** Renommage en masse avec motif (préfixe, suffixe, numérotation)
 - [ ] **12.** Rechercher / remplacer dans les noms de fichiers
 - [ ] **13.** Changer la casse des noms en lot
-- [ ] **14.** Créer un fichier vide de n'importe quel type
+- [x] **14.** Créer un fichier vide de n'importe quel type
 - [ ] **15.** Créer un fichier à partir d'un modèle (JSON, HTML, README…)
-- [ ] **16.** Extraire une archive ZIP directement sur le serveur
+- [x] **16.** Extraire une archive ZIP directement sur le serveur
 - [ ] **17.** Extraire les archives TAR, TAR.GZ et 7z
 - [ ] **18.** Compresser une sélection en ZIP sur le serveur
 - [ ] **19.** Télécharger une sélection multiple en un seul ZIP
-- [ ] **20.** Vue en grille avec miniatures
+- [x] **20.** Vue en grille avec miniatures
 - [ ] **21.** Vue en liste compacte
 - [x] **22.** Tri par nom, taille, date ou type (clic sur les colonnes)
-- [ ] **23.** Mémoriser le tri et la vue choisis par l'utilisateur
+- [x] **23.** Mémoriser le tri et la vue choisis par l'utilisateur
 - [ ] **24.** Affichage de la taille calculée de chaque dossier
 - [ ] **25.** Nombre d'éléments affiché pour chaque dossier
 - [ ] **26.** Panneau latéral d'arborescence des dossiers
@@ -71,7 +71,7 @@ Cochez une case (`[x]`) quand une fonctionnalité est réalisée. Lot 1 réalis�
 - [ ] **35.** Créer un raccourci (alias) vers un autre dossier
 - [ ] **36.** Verrouiller un fichier contre la modification ou la suppression
 - [ ] **37.** Afficher / masquer les fichiers cachés (commençant par un point)
-- [ ] **38.** Menu contextuel au clic droit
+- [x] **38.** Menu contextuel au clic droit
 - [ ] **39.** Annuler la dernière action (renommer, déplacer, supprimer)
 - [ ] **40.** Pagination ou chargement progressif des très gros dossiers
 
@@ -79,15 +79,15 @@ Cochez une case (`[x]`) quand une fonctionnalité est réalisée. Lot 1 réalis�
 
 - [ ] **41.** Envoi par morceaux (chunked) pour dépasser la limite PHP
 - [ ] **42.** Reprise d'un envoi interrompu après coupure réseau
-- [ ] **43.** Envois en parallèle (plusieurs fichiers à la fois)
+- [x] **43.** Envois en parallèle (plusieurs fichiers à la fois)
 - [ ] **44.** Bouton Pause / Reprendre pour chaque envoi
 - [ ] **45.** Bouton Annuler pour chaque envoi
-- [ ] **46.** Annuler tous les envois en cours
+- [x] **46.** Annuler tous les envois en cours
 - [ ] **47.** Vitesse d'envoi et temps restant affichés
-- [ ] **48.** Avertissement avant de quitter la page pendant un envoi
-- [ ] **49.** Choix en cas de conflit : remplacer, renommer ou ignorer
+- [x] **48.** Avertissement avant de quitter la page pendant un envoi
+- [x] **49.** Choix en cas de conflit : remplacer, renommer ou ignorer
 - [ ] **50.** Appliquer le choix de conflit à tous les fichiers
-- [ ] **51.** Vérification du quota avant de lancer l'envoi
+- [x] **51.** Vérification du quota avant de lancer l'envoi
 - [ ] **52.** Vérification d'intégrité (somme de contrôle) après envoi
 - [ ] **53.** Coller une image depuis le presse-papiers (Ctrl+V) pour l'envoyer
 - [ ] **54.** Importer un fichier depuis une URL distante
@@ -112,8 +112,8 @@ Cochez une case (`[x]`) quand une fonctionnalité est réalisée. Lot 1 réalis�
 - [ ] **73.** Notification quand un gros envoi est terminé
 - [ ] **74.** File d'attente conservée si on change de dossier
 - [ ] **75.** Envoi en arrière-plan qui continue pendant la navigation
-- [ ] **76.** Glisser-déposer sur toute la page, pas seulement le tableau
-- [ ] **77.** Barre de progression globale de tous les envois
+- [x] **76.** Glisser-déposer sur toute la page, pas seulement le tableau
+- [x] **77.** Barre de progression globale de tous les envois
 - [ ] **78.** Résumé final (réussis / échoués) avec bouton « Réessayer les échecs »
 - [ ] **79.** Envoi via WebDAV
 - [ ] **80.** Envoi via SFTP (compte dédié par membre)
@@ -121,11 +121,11 @@ Cochez une case (`[x]`) quand une fonctionnalité est réalisée. Lot 1 réalis�
 ## 3. 👁 Aperçu et lecture des fichiers
 
 - [ ] **81.** Visionneuse d'images plein écran avec zoom
-- [ ] **82.** Navigation image suivante / précédente dans la visionneuse
+- [x] **82.** Navigation image suivante / précédente dans la visionneuse
 - [ ] **83.** Diaporama automatique des images d'un dossier
 - [ ] **84.** Lecteur vidéo intégré avec vitesse de lecture
 - [ ] **85.** Lecteur audio intégré avec liste de lecture
-- [ ] **86.** Visionneuse PDF intégrée
+- [x] **86.** Visionneuse PDF intégrée
 - [ ] **87.** Aperçu des documents Word, Excel et PowerPoint
 - [ ] **88.** Aperçu formaté du Markdown (README)
 - [ ] **89.** Affichage automatique du README.md sous la liste d'un dossier
@@ -137,7 +137,7 @@ Cochez une case (`[x]`) quand une fonctionnalité est réalisée. Lot 1 réalis�
 - [ ] **95.** Aperçu des polices de caractères (TTF, OTF, WOFF)
 - [ ] **96.** Aperçu des modèles 3D (GLB, GLTF, OBJ)
 - [ ] **97.** Aperçu des animations Lottie (JSON)
-- [ ] **98.** Aperçu des fichiers SVG en sécurité
+- [x] **98.** Aperçu des fichiers SVG en sécurité
 - [ ] **99.** Aperçu des images vectorielles Android (VectorDrawable XML)
 - [ ] **100.** Lecture des métadonnées EXIF des photos
 - [ ] **101.** Miniatures générées automatiquement pour les images
@@ -177,7 +177,7 @@ Cochez une case (`[x]`) quand une fonctionnalité est réalisée. Lot 1 réalis�
 - [ ] **132.** Pliage de blocs de code
 - [ ] **133.** Plusieurs curseurs
 - [ ] **134.** Onglets pour ouvrir plusieurs fichiers à la fois
-- [ ] **135.** Indicateur de modifications non enregistrées
+- [x] **135.** Indicateur de modifications non enregistrées
 - [ ] **136.** Enregistrement automatique (option)
 - [ ] **137.** Brouillon local récupéré après fermeture accidentelle
 - [ ] **138.** Choix de l'encodage (UTF-8, Latin-1…)
@@ -596,25 +596,25 @@ Cochez une case (`[x]`) quand une fonctionnalité est réalisée. Lot 1 réalis�
 - [ ] **521.** Domaine personnalisé par membre (ex. app.client.com)
 - [ ] **522.** Certificat SSL automatique pour les domaines personnalisés
 - [ ] **523.** Sous-domaine par membre (membre.files.yabiso.cloud)
-- [ ] **524.** Page 404 personnalisée pour un site hébergé
+- [x] **524.** Page 404 personnalisée pour un site hébergé
 - [ ] **525.** Redirections configurables pour un site (fichier _redirects)
-- [ ] **526.** Mode application monopage (SPA : tout vers index.html)
+- [x] **526.** Mode application monopage (SPA : tout vers index.html)
 - [ ] **527.** En-têtes HTTP personnalisés par dossier
 - [ ] **528.** Réglage du cache par type de fichier
 - [ ] **529.** Compression gzip / brotli des fichiers servis
 - [ ] **530.** Mise en cache côté serveur des fichiers populaires
 - [ ] **531.** Intégration Cloudflare / CDN externe
 - [ ] **532.** Purge du cache CDN en un clic
-- [ ] **533.** Mode « site statique » avec URL propre sans /s/JETON
-- [ ] **534.** Publication d'un site depuis un ZIP
+- [x] **533.** Mode « site statique » avec URL propre sans /s/JETON
+- [x] **534.** Publication d'un site depuis un ZIP
 - [ ] **535.** Déploiement d'un site depuis un dépôt Git
 - [ ] **536.** Versions de site avec retour en arrière
 - [ ] **537.** Aperçu d'une version avant publication
 - [ ] **538.** Protection par mot de passe d'un site hébergé
-- [ ] **539.** Statistiques de visites d'un site hébergé
+- [x] **539.** Statistiques de visites d'un site hébergé
 - [ ] **540.** Formulaires de contact pour sites statiques
 - [ ] **541.** Hébergement de manifeste PWA et service worker
-- [ ] **542.** Support des fichiers .well-known
+- [x] **542.** Support des fichiers .well-known
 - [ ] **543.** Redimensionnement d'images à la volée (?w=300)
 - [ ] **544.** Conversion automatique en WebP / AVIF à la volée
 - [ ] **545.** Recadrage d'images à la volée pour les applications
@@ -632,7 +632,7 @@ Cochez une case (`[x]`) quand une fonctionnalité est réalisée. Lot 1 réalis�
 - [ ] **557.** Console d'erreurs des sites hébergés
 - [ ] **558.** Prise en charge HTTP/2 Server Push / Early Hints
 - [ ] **559.** Variables d'environnement injectées dans un site statique
-- [ ] **560.** Modèles de sites prêts à l'emploi (page app, page de lancement)
+- [x] **560.** Modèles de sites prêts à l'emploi (page app, page de lancement)
 
 ## 15. 🔎 Recherche et organisation
 
@@ -658,7 +658,7 @@ Cochez une case (`[x]`) quand une fonctionnalité est réalisée. Lot 1 réalis�
 - [ ] **580.** Index de recherche mis à jour automatiquement
 - [ ] **581.** Recherche de fichiers partagés uniquement
 - [ ] **582.** Recherche dans la corbeille
-- [ ] **583.** Raccourci clavier « / » pour rechercher
+- [x] **583.** Raccourci clavier « / » pour rechercher
 - [ ] **584.** Palette de commandes (Ctrl+K)
 - [ ] **585.** Vue chronologique de tous les fichiers
 - [ ] **586.** Vue par type (toutes les images, tous les APK…)
@@ -808,28 +808,28 @@ Cochez une case (`[x]`) quand une fonctionnalité est réalisée. Lot 1 réalis�
 
 ## 19. 🎨 Interface et ergonomie
 
-- [ ] **721.** Choix manuel du thème clair / sombre / automatique
+- [x] **721.** Choix manuel du thème clair / sombre / automatique
 - [ ] **722.** Thèmes de couleurs personnalisés
 - [ ] **723.** Mise en page optimisée pour très grands écrans
 - [ ] **724.** Page d'accueil publique présentant le service
 - [ ] **725.** Tableau de bord d'accueil après connexion
 - [ ] **726.** Visite guidée interactive des fonctions
-- [ ] **727.** Infobulles d'aide sur les boutons
+- [x] **727.** Infobulles d'aide sur les boutons
 - [ ] **728.** Raccourcis clavier avec aide (touche ?)
 - [ ] **729.** Fil d'Ariane cliquable avec menu déroulant
 - [ ] **730.** Barre latérale repliable
 - [ ] **731.** Mode compact pour les grands écrans
 - [ ] **732.** Taille de texte réglable
 - [ ] **733.** Animations réduites (option accessibilité)
-- [ ] **734.** États vides illustrés et explicatifs
+- [x] **734.** États vides illustrés et explicatifs
 - [ ] **735.** Messages d'erreur clairs avec solution proposée
-- [ ] **736.** Indicateur de chargement squelette (skeleton)
+- [x] **736.** Indicateur de chargement squelette (skeleton)
 - [ ] **737.** Mise à jour en temps réel de la liste (sans recharger)
 - [ ] **738.** Rafraîchissement automatique quand un autre appareil modifie
 - [ ] **739.** Glisser-déposer de fichiers depuis le site vers le bureau
-- [ ] **740.** Barre d'état en bas (sélection, taille totale)
-- [ ] **741.** Double-clic pour ouvrir un fichier
-- [ ] **742.** Prévisualisation rapide avec la barre d'espace
+- [x] **740.** Barre d'état en bas (sélection, taille totale)
+- [x] **741.** Double-clic pour ouvrir un fichier
+- [x] **742.** Prévisualisation rapide avec la barre d'espace
 - [ ] **743.** Personnalisation des colonnes affichées
 - [ ] **744.** Largeur des colonnes réglable
 - [ ] **745.** Mode présentation pour montrer un dossier à un client
@@ -841,11 +841,11 @@ Cochez une case (`[x]`) quand une fonctionnalité est réalisée. Lot 1 réalis�
 - [ ] **751.** Confirmation visuelle (toast) avec bouton Annuler
 - [ ] **752.** Mémorisation du dernier dossier ouvert
 - [ ] **753.** Favicon avec compteur d'envois en cours
-- [ ] **754.** Titre d'onglet indiquant le dossier courant
-- [ ] **755.** Impression propre d'une liste de fichiers
+- [x] **754.** Titre d'onglet indiquant le dossier courant
+- [x] **755.** Impression propre d'une liste de fichiers
 - [ ] **756.** Écran de connexion personnalisable (image de fond)
 - [ ] **757.** Écran de chargement aux couleurs de la marque
-- [ ] **758.** Accès rapide « Nouveau » unique (dossier, fichier, envoi)
+- [x] **758.** Accès rapide « Nouveau » unique (dossier, fichier, envoi)
 - [ ] **759.** Menu « Aide » avec documentation intégrée
 - [ ] **760.** Mode démo pour présenter la plateforme sans compte
 
@@ -857,7 +857,7 @@ Cochez une case (`[x]`) quand une fonctionnalité est réalisée. Lot 1 réalis�
 - [ ] **764.** Interface tactile optimisée (gros boutons)
 - [ ] **765.** Gestes de balayage (supprimer, partager)
 - [ ] **766.** Appui long pour sélectionner
-- [ ] **767.** Barre d'actions en bas de l'écran sur mobile
+- [x] **767.** Barre d'actions en bas de l'écran sur mobile
 - [ ] **768.** Bouton flottant « + » sur mobile
 - [ ] **769.** Envoi depuis la galerie du téléphone
 - [ ] **770.** Partager vers Yabiso depuis d'autres applications (Share Target)
