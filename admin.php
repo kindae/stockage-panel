@@ -468,10 +468,10 @@ page_header('Administration', 'admin', ['css' => ['admin.css'], 'js' => ['admin.
 
     <h2 class="section-title mt-3"><?= icon('zap') ?>Raccourcis</h2>
     <div class="adm-shortcuts">
-      <a class="adm-shortcut" href="#create" data-open-create><span class="stat-icon"><?= icon('user-plus') ?></span><span><strong>Créer un compte</strong><small>Ajouter un membre sans code</small></span></a>
-      <button type="button" class="adm-shortcut" data-copy="<?= e($inviteMsg($regUrl, $code)) ?>" data-copy-msg="Message d’invitation copié"><span class="stat-icon"><?= icon('send') ?></span><span><strong>Inviter quelqu’un</strong><small>Copier un message avec le lien et le code</small></span></button>
-      <a class="adm-shortcut" href="#signup" data-tab-link="signup"><span class="stat-icon"><?= icon('tag') ?></span><span><strong>Codes d’invitation</strong><small>Codes réutilisables, avec quota et durée</small></span></a>
-      <a class="adm-shortcut" href="#settings" data-tab-link="settings"><span class="stat-icon"><?= icon('settings') ?></span><span><strong>Paramètres</strong><small>Quotas, sites, domaines, corbeille</small></span></a>
+      <a class="adm-shortcut" href="#create" data-open-create><span class="stat-icon"><?= icon('user-plus') ?></span><span><strong>Créer un compte</strong><small>Sans code d’inscription</small></span></a>
+      <button type="button" class="adm-shortcut" data-copy="<?= e($inviteMsg($regUrl, $code)) ?>" data-copy-msg="Message d’invitation copié"><span class="stat-icon"><?= icon('send') ?></span><span><strong>Inviter quelqu’un</strong><small>Message prêt à envoyer</small></span></button>
+      <a class="adm-shortcut" href="#signup" data-tab-link="signup"><span class="stat-icon"><?= icon('tag') ?></span><span><strong>Invitations</strong><small>Codes avec quota et durée</small></span></a>
+      <a class="adm-shortcut" href="#settings" data-tab-link="settings"><span class="stat-icon"><?= icon('settings') ?></span><span><strong>Paramètres</strong><small>Quotas, sites, domaines</small></span></a>
     </div>
   </section>
 
@@ -546,7 +546,7 @@ page_header('Administration', 'admin', ['css' => ['admin.css'], 'js' => ['admin.
               <?php if ($canInv): ?>
               <form method="post" class="inline"><?= csrf_field() ?><input type="hidden" name="id" value="<?= (int)$c['id'] ?>"><input type="hidden" name="tab" value="signup">
                 <button class="btn sm icon" name="do" value="invite_toggle" title="<?= $c['active'] ? 'Désactiver' : 'Réactiver' ?>" aria-label="<?= $c['active'] ? 'Désactiver' : 'Réactiver' ?> le code <?= e($c['code']) ?>"><?= icon($c['active'] ? 'pause' : 'play') ?></button>
-                <button class="btn sm icon danger" name="do" value="invite_delete" data-confirm="Supprimer le code <?= e($c['code']) ?> ? Les comptes déjà créés ne sont pas touchés." aria-label="Supprimer le code <?= e($c['code']) ?>" title="Supprimer"><?= icon('trash') ?></button>
+                <button class="btn sm icon danger" name="do" value="invite_delete" data-confirm-title="Supprimer ce code ?" data-confirm="Supprimer le code <?= e($c['code']) ?> ? Les comptes déjà créés ne sont pas touchés." aria-label="Supprimer le code <?= e($c['code']) ?>" title="Supprimer"><?= icon('trash') ?></button>
               </form>
               <?php endif; ?>
             </td>
@@ -628,7 +628,7 @@ page_header('Administration', 'admin', ['css' => ['admin.css'], 'js' => ['admin.
                       <?php if ($manage && !$self): ?>
                       <form method="post"><?= csrf_field() ?><input type="hidden" name="do" value="toggle"><input type="hidden" name="id" value="<?= $uid ?>"><input type="hidden" name="tab" value="members">
                         <?php if ($u['active']): ?>
-                          <button data-confirm="Suspendre le compte de <?= e($u['display_name']) ?> ? Il ne pourra plus se connecter et ses sites ne seront plus accessibles." data-confirm-ok="Suspendre"><?= icon('pause') ?><span>Suspendre le compte</span></button>
+                          <button data-confirm-title="Suspendre ce compte ?" data-confirm="Suspendre le compte de <?= e($u['display_name']) ?> ? Il ne pourra plus se connecter et ses sites ne seront plus accessibles." data-confirm-ok="Suspendre"><?= icon('pause') ?><span>Suspendre le compte</span></button>
                         <?php else: ?>
                           <button><?= icon('play') ?><span>Réactiver le compte</span></button>
                         <?php endif; ?>
@@ -729,11 +729,11 @@ page_header('Administration', 'admin', ['css' => ['admin.css'], 'js' => ['admin.
                   <button class="btn sm icon" title="Rétablir le site" aria-label="Rétablir le site <?= e($s['title']) ?>"><?= icon('play') ?></button>
                 <?php else: ?>
                   <input type="hidden" name="block" value="1">
-                  <button class="btn sm icon" title="Suspendre le site" aria-label="Suspendre le site <?= e($s['title']) ?>" data-confirm="Suspendre le site « <?= e($s['title']) ?> » ? Il ne sera plus accessible au public et son propriétaire ne pourra pas le remettre en ligne." data-confirm-ok="Suspendre"><?= icon('pause') ?></button>
+                  <button class="btn sm icon" title="Suspendre le site" aria-label="Suspendre le site <?= e($s['title']) ?>" data-confirm-title="Suspendre ce site ?" data-confirm="Suspendre le site « <?= e($s['title']) ?> » ? Il ne sera plus accessible au public et son propriétaire ne pourra pas le remettre en ligne." data-confirm-ok="Suspendre"><?= icon('pause') ?></button>
                 <?php endif; ?>
               </form>
               <form method="post" class="inline"><?= csrf_field() ?><input type="hidden" name="do" value="site_delete"><input type="hidden" name="id" value="<?= (int)$s['id'] ?>"><input type="hidden" name="tab" value="sites">
-                <button class="btn sm icon danger" aria-label="Supprimer le site <?= e($s['title']) ?>" title="Supprimer"
+                <button class="btn sm icon danger" aria-label="Supprimer le site <?= e($s['title']) ?>" title="Supprimer" data-confirm-title="Supprimer ce site ?"
                   data-confirm="Supprimer le site « <?= e($s['title']) ?> » ? <?= trash_enabled() ? 'Ses fichiers iront dans la corbeille de ' . e($s['username']) . '.' : 'Ses fichiers seront supprimés définitivement.' ?>"><?= icon('trash') ?></button>
               </form>
               <?php endif; ?>
@@ -837,7 +837,7 @@ page_header('Administration', 'admin', ['css' => ['admin.css'], 'js' => ['admin.
   <?php /* ============================ Journal ============================ */ ?>
   <section data-panel="logs" aria-label="Journal">
     <?php if ($logs): ?>
-    <div class="adm-toolbar" data-filter="#logsList" data-filter-empty="#logsNone">
+    <div class="adm-toolbar" data-filter="#logsList" data-filter-empty="#logsNone" data-filter-limit="40" data-filter-more="#logsMore">
       <div class="input-icon adm-search"><?= icon('search') ?><input type="search" data-filter-q placeholder="Rechercher dans le journal…" aria-label="Rechercher dans le journal"></div>
       <span class="adm-spacer"></span>
       <span class="muted small"><?= count($logs) > 1 ? count($logs) . ' dernières actions' : '1 action' ?></span>
@@ -853,6 +853,7 @@ page_header('Administration', 'admin', ['css' => ['admin.css'], 'js' => ['admin.
       endforeach; ?>
         </ul>
       <p class="adm-none adm-filter-none" id="logsNone" hidden><?= icon('search') ?><span>Aucune action ne correspond à votre recherche.</span></p>
+      <div class="adm-more-row" id="logsMore" hidden><button type="button" class="btn soft sm"><?= icon('chevron-down') ?><span>Afficher plus</span></button></div>
     </div>
     <?php else: ?>
       <div class="card"><?= empty_state('activity', 'Aucune activité', 'Les connexions, envois de fichiers et créations de sites apparaîtront ici.') ?></div>

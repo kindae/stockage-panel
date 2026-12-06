@@ -1,7 +1,7 @@
 <?php
 require __DIR__ . '/inc/bootstrap.php';
 if (needs_setup()) redirect('setup.php');
-if (current_user()) redirect('files.php');
+if ($cu = current_user()) redirect(home_path($cu));
 
 $err = '';
 $open = setting('registration_open', '1') === '1';
@@ -47,30 +47,60 @@ if ($open && $_SERVER['REQUEST_METHOD'] === 'POST') {
         log_action('register', $username . ($invite ? ' (code ' . $invite['code'] . ')' : ''), $id);
         session_regenerate_id(true);
         $_SESSION['uid'] = $id;
-        flash('Bienvenue ' . $display . ' ! Votre dossier personnel est prêt.');
-        redirect('files.php');
+        // current_user() est mis en cache (vide) pour cette requête : on relit le nouveau compte.
+        $st = db()->prepare('SELECT * FROM users WHERE id = ?');
+        $st->execute([$id]);
+        $home = home_path($st->fetch() ?: null);
+        // L'écran de bienvenue accueille déjà le membre ; sinon, un petit message.
+        if ($home !== 'welcome.php') flash('Bienvenue ' . $display . ' ! Votre dossier personnel est prêt.');
+        redirect($home);
     }
 }
-page_header('Inscription');
+$code = (string)($_POST['code'] ?? ($_GET['code'] ?? ''));
+page_header('Inscription', '', ['layout' => 'auth', 'css' => ['pages.css']]);
 ?>
-<div class="card narrow">
-  <h1>Inscription</h1>
-  <?php if (!$open): ?>
-    <div class="alert warn">Les inscriptions sont actuellement fermées.</div>
-  <?php else: ?>
-  <p class="muted">Un <strong>code d’inscription</strong> est nécessaire. Il vous est remis par l’administration.</p>
-  <?php if ($err): ?><div class="alert error"><?= e($err) ?></div><?php endif; ?>
-  <form method="post" class="form">
-    <?= csrf_field() ?>
-    <label>Code d’inscription<input name="code" required placeholder="XXXX-XXXX" value="<?= e($_POST['code'] ?? ($_GET['code'] ?? '')) ?>" class="mono" autocomplete="off"></label>
-    <label>Identifiant (nom de votre dossier)<input name="username" required pattern="[a-zA-Z0-9][a-zA-Z0-9_.\-]{2,31}" value="<?= e($_POST['username'] ?? '') ?>" autocomplete="username"></label>
-    <label>Nom complet ou nom du studio<input name="display_name" value="<?= e($_POST['display_name'] ?? '') ?>"></label>
-    <label>E-mail<input type="email" name="email" value="<?= e($_POST['email'] ?? '') ?>"></label>
-    <label>Mot de passe<input type="password" name="password" required minlength="8" autocomplete="new-password"></label>
-    <label>Confirmer le mot de passe<input type="password" name="password2" required minlength="8" autocomplete="new-password"></label>
-    <button class="btn primary">Créer mon compte</button>
-  </form>
-  <?php endif; ?>
-  <p class="center">Déjà inscrit ? <a href="<?= e(url('login.php')) ?>">Se connecter</a></p>
+<?php if (!$open): ?>
+  <div class="auth-icon warn"><?= icon('lock') ?></div>
+  <h1>Inscriptions fermées</h1>
+  <p class="lead">Les nouvelles inscriptions sont suspendues pour le moment. Revenez plus tard ou contactez l’administrateur.</p>
+  <a class="btn primary block lg" href="<?= e(url('login.php')) ?>"><?= icon('arrow-left') ?><span>Retour à la connexion</span></a>
+<?php else: ?>
+<h1>Créer un compte</h1>
+<p class="lead">Il vous faut un <strong>code d’inscription</strong>, remis par l’administrateur.</p>
+<?php if ($err): ?><div class="alert error" role="alert"><?= icon('x-circle') ?><div><?= e($err) ?></div></div><?php endif; ?>
+<form method="post" class="form">
+  <?= csrf_field() ?>
+  <label>Code d’inscription
+    <input name="code" class="code-input" required placeholder="XXXX-XXXX" value="<?= e($code) ?>" autocomplete="off" autocapitalize="characters" spellcheck="false"<?= $code === '' ? ' autofocus' : '' ?>>
+  </label>
+  <label>Identifiant
+    <input name="username" required pattern="[a-zA-Z0-9][a-zA-Z0-9_.\-]{2,31}" maxlength="32" value="<?= e($_POST['username'] ?? '') ?>" autocomplete="username" autocapitalize="none" spellcheck="false"<?= $code !== '' ? ' autofocus' : '' ?>>
+    <small>Deviendra le nom de votre dossier. 3 à 32 caractères : lettres, chiffres, point, tiret ou tiret bas.</small>
+  </label>
+  <label><span>Votre nom <span class="opt">(facultatif)</span></span>
+    <input name="display_name" maxlength="60" value="<?= e($_POST['display_name'] ?? '') ?>" autocomplete="name" placeholder="Ex. : Marie Kabila ou Studio Lumière">
+  </label>
+  <label><span>E-mail <span class="opt">(facultatif)</span></span>
+    <input type="email" name="email" value="<?= e($_POST['email'] ?? '') ?>" autocomplete="email">
+    <small>Pratique pour récupérer votre mot de passe en cas d’oubli.</small>
+  </label>
+  <label>Mot de passe
+    <span class="pw-field">
+      <input type="password" id="regPw" name="password" required minlength="8" autocomplete="new-password">
+      <button type="button" class="btn icon ghost pw-toggle" data-reveal="regPw" aria-label="Afficher le mot de passe" aria-pressed="false" title="Afficher / masquer"><?= icon('eye') ?></button>
+    </span>
+    <small>Au moins 8 caractères.</small>
+  </label>
+  <label>Confirmer le mot de passe
+    <span class="pw-field">
+      <input type="password" id="regPw2" name="password2" required minlength="8" autocomplete="new-password">
+      <button type="button" class="btn icon ghost pw-toggle" data-reveal="regPw2" aria-label="Afficher le mot de passe" aria-pressed="false" title="Afficher / masquer"><?= icon('eye') ?></button>
+    </span>
+  </label>
+  <button class="btn primary block lg"><span>Créer mon compte</span><?= icon('arrow-right') ?></button>
+</form>
+<?php endif; ?>
+<div class="auth-links">
+  <?php if ($open): ?><span>Déjà inscrit ? <a href="<?= e(url('login.php')) ?>">Se connecter</a></span><?php endif; ?>
 </div>
 <?php page_footer();

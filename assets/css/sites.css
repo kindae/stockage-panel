@@ -110,6 +110,12 @@
 .site-preview-open:focus-visible{outline:2px solid var(--brand);outline-offset:-3px}
 .site-preview iframe{transition:opacity .25s}
 .site-preview.reloading iframe{opacity:.35}
+/* Vignettes et aperçu : invisibles tant que le site n'est pas chargé (pas de cadre blanc en thème sombre). */
+@media (scripting:enabled){
+  .site-thumb iframe{opacity:0;transition:opacity .3s}
+  .site-thumb iframe.is-loaded{opacity:1}
+  .site-preview.reloading iframe.is-loaded{opacity:.35}
+}
 
 /* statistiques */
 .site-kv{gap:.55rem 1rem}

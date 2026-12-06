@@ -440,7 +440,11 @@ function site_send(array $site, string $abs, int $status = 200): void {
     // Statistiques : une visite = une page HTML affichée.
     $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
     $prefetch = stripos(($_SERVER['HTTP_SEC_PURPOSE'] ?? '') . ($_SERVER['HTTP_PURPOSE'] ?? ''), 'prefetch') !== false;
-    if ($method === 'GET' && !$prefetch && strpos($mime, 'text/html') === 0 && empty($_SERVER['HTTP_RANGE'])) {
+    // Les aperçus affichés dans le panneau (vignettes, page du site) ne comptent pas comme des visites.
+    $preview = isset($_GET['yabiso_preview'])
+        || (strtolower((string)($_SERVER['HTTP_SEC_FETCH_DEST'] ?? '')) === 'iframe'
+            && preg_match('#/sites?\.php(\?|$)#', (string)parse_url((string)($_SERVER['HTTP_REFERER'] ?? ''), PHP_URL_PATH) . '?'));
+    if ($method === 'GET' && !$prefetch && !$preview && strpos($mime, 'text/html') === 0 && empty($_SERVER['HTTP_RANGE'])) {
         try {
             db()->prepare('UPDATE sites SET visits = visits + 1, last_visit = ? WHERE id = ?')->execute([db_time(), $site['id']]);
         } catch (PDOException $e) { /* statistiques facultatives */ }

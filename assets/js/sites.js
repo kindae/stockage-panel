@@ -48,7 +48,9 @@
         show('', '');
       });
     };
-    const later = debounce(check, 350);
+    const deferred = debounce(check, 350);
+    // L'erreur de validité est levée tout de suite à la saisie : l'envoi n'est jamais bloqué par un résultat périmé.
+    const later = () => { if (input) input.setCustomValidity(''); seq++; deferred(); };
     later.now = check;
     return later;
   }
@@ -181,5 +183,15 @@
       if (warn) warn.classList.toggle('on', v !== orig);
       later();
     });
+  }
+
+  /* ----- suppression : la confirmation précise ce que deviennent les fichiers ----- */
+  const withFiles = $('input[name=with_files]');
+  const delBtn = withFiles && withFiles.form ? $('[data-confirm][data-confirm-files]', withFiles.form) : null;
+  if (delBtn) {
+    const baseMsg = delBtn.dataset.confirm;
+    const sync = () => { delBtn.dataset.confirm = baseMsg + ' ' + (withFiles.checked ? delBtn.dataset.confirmFiles : delBtn.dataset.confirmKeep); };
+    withFiles.addEventListener('change', sync);
+    sync();
   }
 })();

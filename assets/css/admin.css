@@ -59,6 +59,8 @@ a.stat:hover{text-decoration:none;border-color:var(--border-2);box-shadow:var(--
 .adm-day:first-child{margin-top:.4rem}
 .adm-journal .adm-logs{margin-bottom:.3rem}
 .adm-journal .adm-none{padding:1rem 0}
+.adm-more-row{display:flex;justify-content:center;padding:.9rem 0 .4rem;border-top:1px solid var(--border)}
+.adm-more-row[hidden]{display:none}
 
 /* raccourcis */
 .adm-shortcuts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:1rem}
@@ -81,9 +83,10 @@ a.stat:hover{text-decoration:none;border-color:var(--border-2);box-shadow:var(--
 .adm-table{min-width:760px}
 .adm-members{min-width:900px}
 .adm-table th,.adm-table td{padding-left:.55rem;padding-right:.55rem}
-.card.flush .adm-table th:first-child,.card.flush .adm-table td:first-child,.adm-bleed .adm-table th:first-child,.adm-bleed .adm-table td:first-child{padding-left:1.1rem}
+.card.flush .adm-table th:first-child,.card.flush .adm-table td:first-child{padding-left:1.1rem}
+.adm-bleed .adm-table th:first-child,.adm-bleed .adm-table td:first-child{padding-left:1.35rem}
 .card.flush .adm-table th:last-child,.card.flush .adm-table td:last-child,.adm-bleed .adm-table th:last-child,.adm-bleed .adm-table td:last-child{padding-right:1rem}
-.adm-table.adm-members .cell-text small{max-width:170px}
+.adm-table.adm-members .cell-text small{max-width:160px}
 .adm-table.adm-sites .cell-text small{max-width:200px}
 .adm-table.adm-invites .adm-cell small{max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .adm-members .meter-text span:last-child{display:none}
@@ -96,9 +99,9 @@ a.stat:hover{text-decoration:none;border-color:var(--border-2);box-shadow:var(--
 .adm-cell{display:flex;flex-direction:column;min-width:0}
 .adm-cell small{color:var(--muted);font-size:.8rem}
 .adm-table td.acts .btn{vertical-align:middle}
-.adm-usage{min-width:120px;width:140px}
+.adm-usage{min-width:112px;width:124px}
 .adm-usage .quota{margin:0}
-.adm-select{width:auto;height:34px !important;padding:.2rem 1.75rem .2rem .6rem;font-size:.85rem;border-radius:8px;background-position:right .45rem center;background-size:14px}
+.adm-select{width:auto;max-width:132px;height:34px !important;padding:.2rem 1.6rem .2rem .55rem;font-size:.84rem;border-radius:8px;background-position:right .45rem center;background-size:14px}
 .adm-count{display:inline-grid;place-items:center;min-width:28px;height:24px;padding:0 .45rem;border-radius:99px;background:var(--brand-soft);color:var(--brand-text);font-weight:650;font-size:.82rem}
 .adm-count:hover{text-decoration:none;background:var(--brand-soft-2)}
 .adm-url{display:inline-flex;align-items:center;gap:.3rem;max-width:100%;color:var(--text-2)}
@@ -106,6 +109,8 @@ a.stat:hover{text-decoration:none;border-color:var(--border-2);box-shadow:var(--
 .adm-url .ic{flex:none;width:12px;height:12px;opacity:.6}
 .adm-owner{font-weight:550 !important;white-space:nowrap}
 tr.adm-blocked td:first-child strong{color:var(--muted)}
+.adm-table tr.inactive{opacity:1}
+.adm-table tr.inactive>td:not(.acts){opacity:.6}
 
 /* quota d'un membre */
 .adm-quota{display:flex;align-items:center;gap:.3rem;margin:0}

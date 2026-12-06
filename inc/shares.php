@@ -42,7 +42,7 @@ function share_status_badges(array $s): array {
     $b = [];
     if (!empty($s['disabled'])) $b[] = ['danger', 'désactivé'];
     if (!empty($s['expires_at'])) $b[] = is_past($s['expires_at']) ? ['danger', 'expiré'] : ['', 'expire le ' . fmt_dt($s['expires_at'])];
-    if (!empty($s['password_hash'])) $b[] = ['', '🔒 mot de passe'];
+    if (!empty($s['password_hash'])) $b[] = ['', 'mot de passe'];
     if ($s['max_downloads'] !== null && $s['max_downloads'] !== '') {
         $b[] = [(int)$s['downloads'] >= (int)$s['max_downloads'] ? 'danger' : '', (int)$s['downloads'] . '/' . (int)$s['max_downloads'] . ' téléchargements'];
     }

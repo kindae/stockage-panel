@@ -224,8 +224,10 @@ page_header($site['title'], 'sites', ['css' => ['sites.css'], 'js' => ['files.js
 
 <?php if ($st['server_files'] > 0): ?>
   <div class="alert info"><?= icon('code') ?><div>
-    <?= $st['server_files'] === 1 ? '1 fichier de code serveur (PHP…) est présent : il ne sera' : (int)$st['server_files'] . ' fichiers de code serveur (PHP…) sont présents : ils ne seront' ?>
-    jamais exécutés ni affichés. Seuls les fichiers statiques sont publiés.
+    <?= (int)$st['server_files'] === 1
+        ? '1 fichier de code serveur (PHP…) est présent : il ne sera jamais exécuté ni affiché.'
+        : (int)$st['server_files'] . ' fichiers de code serveur (PHP…) sont présents : ils ne seront jamais exécutés ni affichés.' ?>
+    Seuls les fichiers statiques sont publiés.
   </div></div>
 <?php endif; ?>
 
@@ -293,9 +295,9 @@ page_header($site['title'], 'sites', ['css' => ['sites.css'], 'js' => ['files.js
           <?php if ($live): ?>
             <?php if ($noIndex): ?>
               <div class="site-thumb-empty" data-when-no-index><span><?= icon('file-plus', 'lg') ?><small>Pas encore de page d’accueil</small></span></div>
-              <iframe id="sitePreview" data-src="<?= e($url) ?>" sandbox="allow-scripts allow-forms" tabindex="-1" title="Aperçu de <?= e($site['title']) ?>" hidden></iframe>
+              <iframe id="sitePreview" onload="this.classList.add('is-loaded')" data-src="<?= e($url . '?yabiso_preview=1') ?>" sandbox="allow-scripts allow-forms" tabindex="-1" title="Aperçu de <?= e($site['title']) ?>" hidden></iframe>
             <?php else: ?>
-              <iframe id="sitePreview" src="<?= e($url) ?>" sandbox="allow-scripts allow-forms" tabindex="-1" title="Aperçu de <?= e($site['title']) ?>"></iframe>
+              <iframe id="sitePreview" onload="this.classList.add('is-loaded')" src="<?= e($url . '?yabiso_preview=1') ?>" sandbox="allow-scripts allow-forms" tabindex="-1" title="Aperçu de <?= e($site['title']) ?>"></iframe>
             <?php endif; ?>
             <a class="site-preview-open" href="<?= e($url) ?>" target="_blank" rel="noopener" aria-label="Ouvrir le site dans un nouvel onglet"></a>
           <?php else: ?>
@@ -341,7 +343,9 @@ page_header($site['title'], 'sites', ['css' => ['sites.css'], 'js' => ['files.js
         <input type="hidden" name="do" value="delete">
         <label class="check"><input type="checkbox" name="with_files" value="1" checked>
           <span><?= trash_enabled() ? 'Mettre aussi ses fichiers à la corbeille' : 'Supprimer aussi ses fichiers (définitivement)' ?></span></label>
-        <div><button class="btn danger" data-confirm="Supprimer le site « <?= e($site['title']) ?> » ? Son adresse cessera immédiatement de fonctionner." data-confirm-title="Supprimer ce site ?" data-confirm-ok="Supprimer le site"><?= icon('trash') ?><span>Supprimer le site</span></button></div>
+        <div><button class="btn danger" data-confirm="Supprimer le site « <?= e($site['title']) ?> » ? Son adresse cessera immédiatement de fonctionner."
+          data-confirm-files="<?= trash_enabled() ? 'Ses fichiers seront mis à la corbeille.' : 'Ses fichiers seront supprimés définitivement.' ?>"
+          data-confirm-keep="Ses fichiers resteront dans votre espace (dossier « <?= e($site['path']) ?> »)." data-confirm-title="Supprimer ce site ?" data-confirm-ok="Supprimer le site"><?= icon('trash') ?><span>Supprimer le site</span></button></div>
       </form>
     </section>
   </div>

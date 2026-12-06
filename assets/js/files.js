@@ -122,7 +122,7 @@
     document.body.appendChild(overlay);
 
     /* ---------- chargement ---------- */
-    async function load(path = st.cwd, { quiet = false, flash = null } = {}) {
+    async function load(path = st.cwd, { quiet = false, flash = null, changed = false } = {}) {
       path = clamp(path);
       const token = ++st.token;
       if (!quiet) panel.setAttribute('aria-busy', 'true');
@@ -145,7 +145,7 @@
         }
         render();
         if (st.flash.size) { $('.fm-flash', panel)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); st.flash.clear(); }
-        root.dispatchEvent(new CustomEvent('fm:change', { bubbles: true, detail: { path: st.cwd, items: st.items, used: j.used, quota: j.quota, here: st.here } }));
+        root.dispatchEvent(new CustomEvent('fm:change', { bubbles: true, detail: { path: st.cwd, items: st.items, used: j.used, quota: j.quota, here: st.here, changed } }));
       } catch (e) {
         if (token !== st.token) return;
         st.error = e.message; st.results = null;
@@ -154,7 +154,8 @@
         if (token === st.token) panel.removeAttribute('aria-busy');
       }
     }
-    const reload = opts => load(st.cwd, { quiet: true, ...opts });
+    /** Recharge après une modification (envoi, enregistrement, suppression…) : fm:change aura detail.changed = true. */
+    const reload = opts => load(st.cwd, { quiet: true, changed: true, ...opts });
 
     function navigate(path) {
       path = clamp(path);
@@ -799,7 +800,7 @@
         }
       }
       if (st.results) { const x = st.results.find(y => y.path === path); if (x) { x.shared = !removed; render(); } }
-      else reload();
+      else reload({ changed: false });
     }
 
     /* ---------- aperçu ---------- */

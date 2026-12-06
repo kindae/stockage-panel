@@ -1,7 +1,7 @@
 <?php
 require __DIR__ . '/inc/bootstrap.php';
 if (needs_setup()) redirect('setup.php');
-if (current_user()) redirect('files.php');
+if ($cu = current_user()) redirect(home_path($cu));
 
 $sent = false; $err = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -32,22 +32,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $sent = true;
     }
 }
-page_header('Mot de passe oublié');
+page_header('Mot de passe oublié', '', ['layout' => 'auth', 'css' => ['pages.css']]);
 ?>
-<div class="card narrow">
-  <h1>Mot de passe oublié</h1>
-  <?php if ($sent): ?>
-    <div class="alert ok">Si un compte avec une adresse e-mail correspond, un lien de réinitialisation vient d’être envoyé. Pensez à vérifier les courriers indésirables.</div>
-    <p class="muted small">Pas d’e-mail enregistré sur votre compte ? Demandez à un administrateur de réinitialiser votre mot de passe.</p>
-  <?php else: ?>
-    <p class="muted">Indiquez votre identifiant ou votre e-mail : vous recevrez un lien pour choisir un nouveau mot de passe.</p>
-    <?php if ($err): ?><div class="alert error"><?= e($err) ?></div><?php endif; ?>
-    <form method="post" class="form">
-      <?= csrf_field() ?>
-      <label>Identifiant ou e-mail<input name="login" required autofocus autocomplete="username"></label>
-      <button class="btn primary">Envoyer le lien</button>
-    </form>
-  <?php endif; ?>
-  <p class="center"><a href="<?= e(url('login.php')) ?>">← Retour à la connexion</a></p>
-</div>
+<?php if ($sent): ?>
+  <div class="auth-icon ok"><?= icon('mail') ?></div>
+  <h1>Vérifiez vos e-mails</h1>
+  <p class="lead">Si un compte avec une adresse e-mail correspond, un lien pour choisir un nouveau mot de passe vient de vous être envoyé. Il est valable 1 heure.</p>
+  <div class="alert info"><?= icon('info') ?><div>Rien reçu ? Regardez dans les courriers indésirables. Sans e-mail enregistré sur votre compte, demandez à un administrateur de réinitialiser votre mot de passe.</div></div>
+  <a class="btn primary block lg" href="<?= e(url('login.php')) ?>"><?= icon('arrow-left') ?><span>Retour à la connexion</span></a>
+<?php else: ?>
+  <h1>Mot de passe oublié ?</h1>
+  <p class="lead">Pas de souci. Indiquez votre identifiant ou votre e-mail : nous vous enverrons un lien pour en choisir un nouveau.</p>
+  <?php if ($err): ?><div class="alert error" role="alert"><?= icon('x-circle') ?><div><?= e($err) ?></div></div><?php endif; ?>
+  <form method="post" class="form">
+    <?= csrf_field() ?>
+    <label>Identifiant ou e-mail
+      <input name="login" required autofocus autocomplete="username" autocapitalize="none" spellcheck="false" value="<?= e($_POST['login'] ?? '') ?>">
+    </label>
+    <button class="btn primary block lg"><?= icon('send') ?><span>Envoyer le lien</span></button>
+  </form>
+  <div class="auth-links">
+    <a href="<?= e(url('login.php')) ?>">Retour à la connexion</a>
+  </div>
+<?php endif; ?>
 <?php page_footer();

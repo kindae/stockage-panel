@@ -9,7 +9,7 @@ if (!empty($_GET['as']) && (int)$_GET['as'] !== (int)$me['id']) {
     $owner = $st->fetch();
     if (!$owner || ($owner['role'] === 'admin' && !is_admin($me))) redirect('admin.php');
 }
-$asOther = $owner['id'] !== $me['id'];
+$asOther = (int)$owner['id'] !== (int)$me['id'];
 $self = 'trash.php' . ($asOther ? '?as=' . (int)$owner['id'] : '');
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -24,13 +24,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $done = [];
             foreach ($ids as $id) $done[] = trash_restore($owner, $id);
             foreach ($done as $p) log_action('restore', $owner['folder'] . '/' . $p);
-            flash(count($done) . ' élément(s) restauré(s)' . (count($done) === 1 ? ' : /' . $done[0] : '') . '.');
+            flash(count($done) === 1 ? '« ' . basename($done[0]) . ' » a été restauré (/' . $done[0] . ').' : count($done) . ' éléments restaurés à leur emplacement d’origine.');
             break;
         case 'purge':
             $n = 0;
             foreach ($ids as $id) if ($it = trash_item($owner, $id)) { trash_purge_item($owner, $it); $n++; }
             log_action('purge', $owner['folder'] . ' : ' . $n . ' élément(s)');
-            flash($n . ' élément(s) supprimé(s) définitivement.');
+            flash($n === 1 ? '1 élément supprimé définitivement.' : $n . ' éléments supprimés définitivement.');
             break;
         case 'empty':
             $st = db()->prepare('SELECT * FROM trash WHERE user_id = ?');
@@ -38,7 +38,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $n = 0;
             foreach ($st->fetchAll() as $it) { trash_purge_item($owner, $it); $n++; }
             log_action('empty_trash', $owner['folder'] . ' : ' . $n . ' élément(s)');
-            flash('Corbeille vidée (' . $n . ' élément(s)).');
+            flash('Corbeille vidée (' . ($n === 1 ? '1 élément' : $n . ' éléments') . ').');
             break;
         }
     } catch (RuntimeException $e) { flash($e->getMessage(), 'error'); }
@@ -50,56 +50,97 @@ $st->execute([$owner['id']]);
 $items = $st->fetchAll();
 $total = array_sum(array_column($items, 'size'));
 $days = max(1, (int)setting('trash_days', '30'));
+$n = count($items);
 
-page_header('Corbeille', $asOther ? 'admin' : 'files');
+// Retour : fichiers du membre (modération), mes sites (usage « sites ») ou mes fichiers.
+if ($asOther) { $backUrl = 'files.php?as=' . (int)$owner['id']; $backLabel = 'Retour à ses fichiers'; }
+elseif (usage_mode($me) === 'sites') { $backUrl = 'sites.php'; $backLabel = 'Retour à mes sites'; }
+else { $backUrl = 'files.php'; $backLabel = 'Retour aux fichiers'; }
+
+/** Date UTC de la base → <time> (affichée en relatif par pages.js). */
+function trash_time(string $utc): string {
+    $t = strtotime($utc . ' UTC');
+    if (!$t) return '';
+    return '<time datetime="' . e(gmdate('c', $t)) . '" data-rel="' . $t . '" title="' . e(date('d/m/Y H:i', $t)) . '">' . e(date('d/m/Y H:i', $t)) . '</time>';
+}
+
+page_header($asOther ? 'Corbeille de ' . $owner['display_name'] : 'Corbeille', $asOther ? 'admin' : 'trash', ['css' => ['pages.css'], 'js' => ['pages.js']]);
 ?>
 <?php if ($asOther): ?>
-  <div class="alert warn">Mode modération : corbeille de <strong><?= e($owner['display_name']) ?></strong>. <a href="<?= e(url('files.php?as=' . (int)$owner['id'])) ?>">Retour à ses fichiers</a></div>
+  <div class="alert warn"><?= icon('shield') ?><div>Mode modération : vous consultez la corbeille de <strong><?= e($owner['display_name']) ?></strong> (<?= e($owner['username']) ?>). Vos actions sont enregistrées dans le journal.</div></div>
 <?php endif; ?>
-<div class="fm-head">
+<div class="page-head trash-head">
   <div>
-    <h1>🗑 Corbeille</h1>
-    <p class="muted"><?= count($items) ?> élément(s) · <?= e(human_size($total)) ?><?= setting('trash_counts_quota', '1') === '1' ? ' (compté dans le quota)' : '' ?>.
-      Les éléments sont supprimés définitivement après <strong><?= $days ?> jours</strong>.</p>
+    <h1><?= $asOther ? 'Corbeille de ' . e($owner['display_name']) : 'Corbeille' ?></h1>
+    <p class="sub">
+      <?php if ($n): ?><?= $n === 1 ? '1 élément' : $n . ' éléments' ?> · <?= e(human_size($total)) ?><?= setting('trash_counts_quota', '1') === '1' ? ', compté dans ' . ($asOther ? 'son' : 'votre') . ' espace' : '' ?>. <?php endif; ?>
+      Les éléments sont supprimés définitivement après <?= $days ?> jours.
+    </p>
   </div>
-  <div class="toolbar">
-    <a class="btn" href="<?= e(url('files.php' . ($asOther ? '?as=' . (int)$owner['id'] : ''))) ?>">← Retour aux fichiers</a>
-    <?php if ($items): ?>
-    <form method="post" class="inline"><?= csrf_field() ?><input type="hidden" name="do" value="empty">
-      <button class="btn danger" data-confirm="Vider la corbeille ? Les <?= count($items) ?> élément(s) seront supprimés définitivement.">Vider la corbeille</button></form>
-    <?php endif; ?>
+  <?php if ($items): ?>
+  <div class="page-actions">
+    <a class="btn" href="<?= e(url($backUrl)) ?>"><?= icon('arrow-left') ?><span><?= e($backLabel) ?></span></a>
+    <form method="post"><?= csrf_field() ?><input type="hidden" name="do" value="empty">
+      <button class="btn danger" data-confirm="Vider la corbeille ? <?= $n === 1 ? 'L’élément sera supprimé' : 'Les ' . $n . ' éléments seront supprimés' ?> définitivement. Cette action est irréversible." data-confirm-ok="Vider la corbeille"><?= icon('trash') ?><span>Vider la corbeille</span></button>
+    </form>
   </div>
-</div>
-<?php if (!trash_enabled()): ?><div class="alert warn">La corbeille est désactivée par l’administration : les suppressions sont définitives.</div><?php endif; ?>
-
-<form method="post" class="card" id="trashForm">
-  <?= csrf_field() ?>
-  <?php if (!$items): ?>
-    <p class="muted center empty">La corbeille est vide.</p>
-  <?php else: ?>
-  <div class="selbar">
-    <span>Sélection :</span>
-    <button class="btn sm" name="do" value="restore">↩ Restaurer</button>
-    <button class="btn sm danger" name="do" value="purge" data-confirm="Supprimer définitivement la sélection ?">Supprimer définitivement</button>
-  </div>
-  <div class="table-wrap"><table class="files">
-    <thead><tr><th class="chk"><input type="checkbox" onclick="document.querySelectorAll('#trashForm [name=\'ids[]\']').forEach(c => c.checked = this.checked)" aria-label="Tout sélectionner"></th>
-      <th>Nom</th><th class="hide-sm">Emplacement d’origine</th><th class="hide-sm">Taille</th><th>Supprimé le</th><th class="hide-sm">Expire</th><th></th></tr></thead>
-    <tbody>
-    <?php foreach ($items as $it):
-        $left = (int)ceil(($days * 86400 - (time() - strtotime($it['deleted_at'] . ' UTC'))) / 86400); ?>
-      <tr>
-        <td class="chk"><input type="checkbox" name="ids[]" value="<?= (int)$it['id'] ?>"></td>
-        <td class="name"><span class="file-icon" data-ext="<?= $it['is_dir'] ? 'dir' : e(strtolower(pathinfo($it['name'], PATHINFO_EXTENSION))) ?>"></span><?= e($it['name']) ?></td>
-        <td class="hide-sm muted break">/<?= e(dirname($it['original_path']) === '.' ? '' : dirname($it['original_path'])) ?></td>
-        <td class="hide-sm"><?= e(human_size($it['size'])) ?></td>
-        <td><?= e(fmt_dt($it['deleted_at'])) ?><?= $it['deleted_by_name'] && $it['deleted_by'] != $owner['id'] ? '<br><small class="muted">par ' . e($it['deleted_by_name']) . '</small>' : '' ?></td>
-        <td class="hide-sm"><?= max(0, $left) ?> j</td>
-        <td class="right"><button class="btn sm" name="restore_one" value="<?= (int)$it['id'] ?>" title="Restaurer">↩ Restaurer</button></td>
-      </tr>
-    <?php endforeach; ?>
-    </tbody>
-  </table></div>
   <?php endif; ?>
+</div>
+<?php if (!trash_enabled()): ?><div class="alert warn"><?= icon('alert') ?><div>La corbeille est désactivée par l’administration : les nouvelles suppressions sont définitives.</div></div><?php endif; ?>
+
+<?php if (!$items): ?>
+  <div class="card">
+    <?= empty_state('trash', 'La corbeille est vide',
+        'Les fichiers et dossiers supprimés arrivent ici. Vous avez ' . $days . ' jours pour changer d’avis et les restaurer.',
+        '<a class="btn" href="' . e(url($backUrl)) . '">' . icon('arrow-left') . '<span>' . e($backLabel) . '</span></a>') ?>
+  </div>
+<?php else: ?>
+<form method="post" class="trash-form" id="trashForm">
+  <?= csrf_field() ?>
+  <div class="card flush trash-card">
+    <div class="table-wrap"><table class="table">
+      <thead><tr>
+        <th class="chk"><input type="checkbox" data-checkall="#trashForm input[name='ids[]']" aria-label="Tout sélectionner"></th>
+        <th>Nom</th><th class="hide-sm">Taille</th><th class="hide-sm">Supprimé</th><th class="hide-sm">Expiration</th><th><span class="sr-only">Actions</span></th>
+      </tr></thead>
+      <tbody>
+      <?php foreach ($items as $it):
+          $left = (int)ceil(($days * 86400 - (time() - strtotime($it['deleted_at'] . ' UTC'))) / 86400);
+          $left = max(0, $left);
+          $dir = dirname($it['original_path']);
+          $where = ($dir === '.' || $dir === '') ? 'Mes fichiers' : 'Mes fichiers / ' . str_replace('/', ' / ', $dir);
+          $by = $it['deleted_by_name'] && (int)$it['deleted_by'] !== (int)$owner['id'] ? $it['deleted_by_name'] : '';
+          if ($left <= 0) $exp = badge('expire aujourd’hui', 'danger');
+          elseif ($left === 1) $exp = badge('expire demain', 'warn');
+          else $exp = badge('expire dans ' . $left . ' j', $left <= 3 ? 'warn' : ''); ?>
+        <tr>
+          <td class="chk"><input type="checkbox" name="ids[]" value="<?= (int)$it['id'] ?>" aria-label="Sélectionner <?= e($it['name']) ?>"></td>
+          <td>
+            <div class="cell-main">
+              <?= ficon(strtolower(pathinfo($it['name'], PATHINFO_EXTENSION)), (bool)$it['is_dir']) ?>
+              <div class="cell-text">
+                <strong><?= e($it['name']) ?></strong>
+                <small title="Emplacement d’origine">Dans <?= e($where) ?></small>
+                <small class="only-sm"><?= $it['is_dir'] ? 'Dossier' : e(human_size($it['size'])) ?> · supprimé <?= trash_time($it['deleted_at']) ?></small>
+                <span class="only-sm trash-exp-sm"><?= $exp ?></span>
+              </div>
+            </div>
+          </td>
+          <td class="hide-sm trash-size"><?= e(human_size($it['size'])) ?></td>
+          <td class="hide-sm"><div class="trash-when"><?= trash_time($it['deleted_at']) ?><?php if ($by !== ''): ?><small>par <?= e($by) ?></small><?php endif; ?></div></td>
+          <td class="hide-sm"><?= $exp ?></td>
+          <td class="acts"><button class="btn sm soft" name="restore_one" value="<?= (int)$it['id'] ?>" title="Restaurer à son emplacement d’origine" aria-label="Restaurer <?= e($it['name']) ?>"><?= icon('restore') ?><span>Restaurer</span></button></td>
+        </tr>
+      <?php endforeach; ?>
+      </tbody>
+    </table></div>
+  </div>
+  <div class="fm-selbar" data-selbar="input[name='ids[]']" role="region" aria-label="Actions sur la sélection">
+    <span class="count" data-selcount>Sélection</span>
+    <button class="btn sm" name="do" value="restore"><?= icon('restore') ?><span>Restaurer</span></button>
+    <button class="btn sm danger" name="do" value="purge" data-confirm="Supprimer définitivement les éléments sélectionnés ? Cette action est irréversible." data-confirm-ok="Supprimer définitivement"><?= icon('trash') ?><span>Supprimer définitivement</span></button>
+    <button type="button" class="btn sm close" data-selclear aria-label="Annuler la sélection" title="Annuler la sélection"><?= icon('x') ?></button>
+  </div>
 </form>
+<?php endif; ?>
 <?php page_footer();

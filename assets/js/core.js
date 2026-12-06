@@ -340,9 +340,15 @@
       const src = $(slug.dataset.slugFrom); if (!src) return;
       const preview = slug.dataset.slugPreview ? $$(slug.dataset.slugPreview) : [];
       const upd = () => preview.forEach(p => (p.textContent = slug.value || 'mon-site'));
-      let touched = slug.value !== '' && slug.value !== slugify(src.value);
-      src.addEventListener('input', () => { if (!touched) { slug.value = slugify(src.value); upd(); } });
+      let touched = slug.value !== '' && slug.value !== slugify(src.value), auto = false;
+      src.addEventListener('input', () => {
+        if (touched) return;
+        slug.value = slugify(src.value); upd();
+        // Prévient les scripts de la page (vérification de l'adresse…) sans marquer le champ comme modifié à la main.
+        auto = true; slug.dispatchEvent(new Event('input', { bubbles: true })); auto = false;
+      });
       slug.addEventListener('input', () => {
+        if (auto) return;
         const v = slug.value.toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/-{2,}/g, '-');
         if (v !== slug.value) slug.value = v;
         touched = slug.value !== ''; upd();

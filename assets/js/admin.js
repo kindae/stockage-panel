@@ -21,17 +21,25 @@
     const q = $('[data-filter-q]', box);
     const selects = $$('[data-filter-attr]', box);
     const empty = box.dataset.filterEmpty ? $(box.dataset.filterEmpty) : null;
+    // Liste longue (journal) : affichage par pages de N éléments tant qu'aucune recherche n'est faite.
+    const step = parseInt(box.dataset.filterLimit || '0', 10);
+    const more = box.dataset.filterMore ? $(box.dataset.filterMore) : null;
+    let limit = step;
     const apply = () => {
       const words = fold(q ? q.value : '').split(/\s+/).filter(Boolean);
-      let shown = 0;
+      const paged = step > 0 && !words.length && !selects.some(s => s.value);
+      let shown = 0, matched = 0;
       items.forEach(({ el, text }) => {
         let ok = words.every(w => text.includes(w));
         selects.forEach(s => {
           if (ok && s.value) ok = (el.dataset[s.dataset.filterAttr] || '').split(/\s+/).includes(s.value);
         });
+        if (ok) matched++;
+        if (ok && paged && matched > limit) ok = false;
         el.hidden = !ok;
         if (ok) shown++;
       });
+      if (more) more.hidden = !(paged && matched > limit);
       $$('[data-day]', target).forEach(h => {
         const list = h.nextElementSibling;
         const any = list && $$('[data-search]', list).some(li => !li.hidden);
@@ -43,8 +51,9 @@
     q?.addEventListener('input', apply);
     q?.addEventListener('keydown', e => { if (e.key === 'Escape' && q.value) { e.stopPropagation(); q.value = ''; apply(); } });
     selects.forEach(s => s.addEventListener('change', apply));
+    more?.querySelector('button')?.addEventListener('click', () => { limit += step; apply(); });
     box._applyFilter = apply;
-    if ((q && q.value) || selects.some(s => s.value)) apply(); // valeurs restaurées par le navigateur
+    if (step || (q && q.value) || selects.some(s => s.value)) apply(); // pages, ou valeurs restaurées par le navigateur
   });
 
   /* ---------- « Sites » d'un membre : ouvre l'onglet Sites filtré ---------- */

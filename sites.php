@@ -305,7 +305,7 @@ page_header('Mes sites', 'sites', ['css' => ['sites.css'], 'js' => ['sites.js']]
   <article class="card flush site-card<?= $live ? '' : ' is-off' ?>">
     <div class="site-thumb">
       <?php if ($live): ?>
-        <iframe src="<?= e($url) ?>" loading="lazy" sandbox="allow-scripts" tabindex="-1" aria-hidden="true" title="Aperçu de <?= e($s['title']) ?>"></iframe>
+        <iframe src="<?= e($url . '?yabiso_preview=1') ?>" loading="lazy" onload="this.classList.add('is-loaded')" sandbox="allow-scripts" tabindex="-1" aria-hidden="true" title="Aperçu de <?= e($s['title']) ?>"></iframe>
       <?php else: ?>
         <div class="site-thumb-empty"><span><?= icon($why[0], 'lg') ?><small><?= e($why[1]) ?></small></span></div>
       <?php endif; ?>
