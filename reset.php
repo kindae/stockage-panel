@@ -20,22 +20,35 @@ if ($r && $_SERVER['REQUEST_METHOD'] === 'POST') {
         redirect('login.php');
     }
 }
-page_header('Nouveau mot de passe');
+page_header('Nouveau mot de passe', '', ['layout' => 'auth', 'css' => ['pages.css']]);
 ?>
-<div class="card narrow">
+<?php if (!$r): ?>
+  <div class="auth-icon danger"><?= icon('clock') ?></div>
+  <h1>Lien expiré</h1>
+  <p class="lead">Ce lien de réinitialisation est invalide, a déjà servi ou a expiré (il est valable 1 heure).</p>
+  <a class="btn primary block lg" href="<?= e(url('forgot.php')) ?>"><?= icon('refresh') ?><span>Faire une nouvelle demande</span></a>
+  <div class="auth-links"><a href="<?= e(url('login.php')) ?>">Retour à la connexion</a></div>
+<?php else: ?>
   <h1>Nouveau mot de passe</h1>
-  <?php if (!$r): ?>
-    <div class="alert error">Ce lien est invalide ou a expiré.</div>
-    <p class="center"><a href="<?= e(url('forgot.php')) ?>">Faire une nouvelle demande</a></p>
-  <?php else: ?>
-    <p class="muted">Compte : <strong>@<?= e($r['username']) ?></strong></p>
-    <?php if ($err): ?><div class="alert error"><?= e($err) ?></div><?php endif; ?>
-    <form method="post" class="form">
-      <?= csrf_field() ?><input type="hidden" name="token" value="<?= e($token) ?>">
-      <label>Nouveau mot de passe<input type="password" name="password" required minlength="8" autofocus autocomplete="new-password"></label>
-      <label>Confirmer<input type="password" name="password2" required minlength="8" autocomplete="new-password"></label>
-      <button class="btn primary">Enregistrer</button>
-    </form>
-  <?php endif; ?>
-</div>
+  <p class="lead">Choisissez un nouveau mot de passe pour votre compte.</p>
+  <div class="auth-who"><?= avatar($r, 'sm') ?><div class="cell-text"><strong><?= e($r['display_name']) ?></strong><small>@<?= e($r['username']) ?></small></div></div>
+  <?php if ($err): ?><div class="alert error" role="alert"><?= icon('x-circle') ?><div><?= e($err) ?></div></div><?php endif; ?>
+  <form method="post" class="form">
+    <?= csrf_field() ?><input type="hidden" name="token" value="<?= e($token) ?>">
+    <label>Nouveau mot de passe
+      <span class="pw-field">
+        <input type="password" id="resetPw" name="password" required minlength="8" autofocus autocomplete="new-password">
+        <button type="button" class="btn icon ghost pw-toggle" data-reveal="resetPw" aria-label="Afficher le mot de passe" aria-pressed="false" title="Afficher / masquer"><?= icon('eye') ?></button>
+      </span>
+      <small>Au moins 8 caractères.</small>
+    </label>
+    <label>Confirmer le mot de passe
+      <span class="pw-field">
+        <input type="password" id="resetPw2" name="password2" required minlength="8" autocomplete="new-password">
+        <button type="button" class="btn icon ghost pw-toggle" data-reveal="resetPw2" aria-label="Afficher le mot de passe" aria-pressed="false" title="Afficher / masquer"><?= icon('eye') ?></button>
+      </span>
+    </label>
+    <button class="btn primary block lg"><?= icon('check') ?><span>Enregistrer le mot de passe</span></button>
+  </form>
+<?php endif; ?>
 <?php page_footer();

@@ -10,6 +10,14 @@ $dl  = !empty($_GET['dl']);
 $raw = !empty($_GET['raw']);
 $zip = !empty($_GET['zip']);
 
+/** Page d'information (lien introuvable, expiré…) : carte centrée avec un état vide illustré. */
+function share_message_page(string $icon, string $title, string $msg): void {
+    page_header($title, '', ['layout' => 'public', 'css' => ['pages.css']]);
+    echo '<div class="card sp-msg">' . empty_state($icon, $title, e($msg)) . '</div>';
+    page_footer();
+    exit;
+}
+
 function share_404(): void {
     http_response_code(404);
     if (!empty($_GET['raw']) || !empty($_GET['dl']) || on_content_host()) {
@@ -17,10 +25,7 @@ function share_404(): void {
         header('Access-Control-Allow-Origin: *');
         exit('404 - Fichier introuvable ou lien désactivé.');
     }
-    page_header('Lien introuvable');
-    echo '<div class="card narrow center"><h1>Lien introuvable</h1><p class="muted">Ce lien n’existe pas ou a été désactivé par son propriétaire.</p></div>';
-    page_footer();
-    exit;
+    share_message_page('link', 'Lien introuvable', 'Ce lien n’existe pas ou a été désactivé par son propriétaire.');
 }
 if (!$share || !$share['active']) share_404();
 
@@ -31,10 +36,12 @@ function share_error(int $code, string $title, string $msg): void {
         header('Access-Control-Allow-Origin: *');
         exit($code . ' - ' . $msg);
     }
-    page_header($title);
-    echo '<div class="card narrow center"><h1>' . e($title) . '</h1><p class="muted">' . e($msg) . '</p></div>';
-    page_footer();
-    exit;
+    if ($code === 401) $ic = 'lock';
+    elseif (strpos($msg, 'expiré') !== false) $ic = 'clock';
+    elseif (strpos($msg, 'téléchargements') !== false) $ic = 'download';
+    elseif (strpos($msg, 'désactivé') !== false) $ic = 'pause';
+    else $ic = 'link';
+    share_message_page($ic, $title, $msg);
 }
 
 // Lien désactivé, expiré ou épuisé
@@ -59,15 +66,21 @@ if (!share_unlocked($share)) {
     $wantsPage = $dest === 'document' || ($dest === '' && strpos($_SERVER['HTTP_ACCEPT'] ?? '', 'text/html') !== false);
     if (($dl || $raw || $zip) && !$wantsPage) share_error(401, 'Lien protégé', 'Ce lien est protégé par un mot de passe (ajoutez la clé ?k=… fournie par le propriétaire).');
     http_response_code(401);
-    page_header('Lien protégé');
+    page_header('Lien protégé', '', ['layout' => 'public', 'css' => ['pages.css']]);
     ?>
-    <div class="card narrow center">
-      <h1>🔒 Lien protégé</h1>
-      <p class="muted"><?= e($share['display_name']) ?> a protégé ce contenu par un mot de passe.</p>
-      <?php if ($pwErr): ?><div class="alert error"><?= e($pwErr) ?></div><?php endif; ?>
+    <div class="card sp-lock">
+      <div class="auth-icon"><?= icon('lock') ?></div>
+      <h1>Contenu protégé</h1>
+      <p class="muted"><strong><?= e($share['display_name']) ?></strong> a protégé ce contenu par un mot de passe.</p>
+      <?php if ($pwErr): ?><div class="alert error" role="alert"><?= icon('x-circle') ?><div><?= e($pwErr) ?></div></div><?php endif; ?>
       <form method="post" class="form">
-        <label>Mot de passe<input type="password" name="share_password" required autofocus autocomplete="off"></label>
-        <button class="btn primary">Accéder</button>
+        <label>Mot de passe
+          <span class="pw-field">
+            <input type="password" id="sharePw" name="share_password" required autofocus autocomplete="off">
+            <button type="button" class="btn icon ghost pw-toggle" data-reveal="sharePw" aria-label="Afficher le mot de passe" aria-pressed="false" title="Afficher / masquer"><?= icon('eye') ?></button>
+          </span>
+        </label>
+        <button class="btn primary block lg"><span>Accéder au contenu</span><?= icon('arrow-right') ?></button>
       </form>
     </div>
     <?php
@@ -113,8 +126,9 @@ if (is_dir($abs) && $zip) {
 }
 if ($dl || $raw) share_404();
 
-function sub_link(string $token, string $sub, string $mode = ''): string {
-    global $share;
+/** Lien vers un élément du partage. Le partage est passé en paramètre (pas de « global » :
+ *  le script peut être inclus depuis une fonction, par exemple par un routeur). */
+function sub_link(array $share, string $token, string $sub, string $mode = ''): string {
     if ($mode === 'raw') return share_with_key($share, share_url($token, 'view', $sub, basename($sub)));
     if ($mode === 'dl' && $sub === '') return share_with_key($share, share_url($token, 'dl'));
     $q = 's.php?t=' . rawurlencode($token) . ($sub !== '' ? '&p=' . rawurlencode($sub) : '');
@@ -123,86 +137,122 @@ function sub_link(string $token, string $sub, string $mode = ''): string {
     return $mode !== '' ? share_with_key($share, url($q)) : url($q);
 }
 
-page_header($name);
+/** Date lisible en français : « 6 décembre 2026 ». */
+function share_date(int $ts): string {
+    $m = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+    return date('j', $ts) . ' ' . $m[(int)date('n', $ts) - 1] . ' ' . date('Y', $ts);
+}
+
+page_header($name, '', ['layout' => 'public', 'css' => ['pages.css']]);
 ?>
-<div class="card">
 <?php if (is_file($abs)):
     $size = filesize($abs);
     $mime = mime_of($abs);
     $fname = basename($abs);
-    $direct = sub_link($token, $sub, 'dl');
-    $view = $sub === '' ? share_with_key($share, share_url($token, 'view', '', $fname)) : sub_link($token, $sub, 'raw');
+    $direct = sub_link($share, $token, $sub, 'dl');
+    $view = $sub === '' ? share_with_key($share, share_url($token, 'view', '', $fname)) : sub_link($share, $token, $sub, 'raw');
+    $viewable = raw_viewable($mime);
 ?>
-  <div class="share-file">
-    <div class="file-icon big" data-ext="<?= e(strtolower(pathinfo($fname, PATHINFO_EXTENSION))) ?>"></div>
-    <h1 class="break"><?= e($fname) ?></h1>
-    <p class="muted"><?= e(human_size($size)) ?> · partagé par <strong><?= e($share['display_name']) ?></strong> · modifié le <?= date('d/m/Y H:i', filemtime($abs)) ?></p>
-    <?php if (preg_match('#^image/(png|jpe?g|gif|webp|avif)#', $mime)): ?>
-      <img class="preview" src="<?= e($view) ?>" alt="">
-    <?php elseif (strpos($mime, 'video/') === 0): ?>
-      <video class="preview" src="<?= e($view) ?>" controls></video>
-    <?php endif; ?>
-    <div class="actions center">
-      <a class="btn primary big" href="<?= e($direct) ?>">⬇ Télécharger</a>
-      <?php if (raw_viewable($mime)): ?><a class="btn big" href="<?= e($view) ?>" target="_blank" rel="noopener">👁 Afficher</a><?php endif; ?>
+<div class="card sp-file">
+  <?= ficon(strtolower(pathinfo($fname, PATHINFO_EXTENSION)), false, 'xl') ?>
+  <h1><?= e($fname) ?></h1>
+  <p class="sp-meta">
+    <span><?= e(human_size($size)) ?></span><span class="dot" aria-hidden="true">·</span>
+    <span>Partagé par <strong><?= e($share['display_name']) ?></strong></span><span class="dot" aria-hidden="true">·</span>
+    <span><?= e(share_date(filemtime($abs))) ?></span>
+  </p>
+  <?php if (preg_match('#^image/(png|jpe?g|gif|webp|avif)#', $mime)): ?>
+    <div class="sp-preview preview-stage"><img src="<?= e($view) ?>" alt="Aperçu de <?= e($fname) ?>"></div>
+  <?php elseif (strpos($mime, 'video/') === 0): ?>
+    <div class="sp-preview preview-stage"><video src="<?= e($view) ?>" controls preload="metadata"></video></div>
+  <?php elseif (strpos($mime, 'audio/') === 0): ?>
+    <div class="sp-preview preview-stage is-audio"><audio src="<?= e($view) ?>" controls preload="metadata"></audio></div>
+  <?php endif; ?>
+  <div class="sp-actions">
+    <a class="btn primary lg" href="<?= e($direct) ?>"><?= icon('download') ?><span>Télécharger</span></a>
+    <?php if ($viewable): ?><a class="btn lg" href="<?= e($view) ?>" target="_blank" rel="noopener"><?= icon('eye') ?><span>Afficher</span></a><?php endif; ?>
+  </div>
+  <div class="sp-links">
+    <div class="sp-link">
+      <div class="sp-link-label"><?= icon('download') ?><span>Lien de téléchargement direct</span></div>
+      <small>Télécharge le fichier tout de suite, sans passer par cette page.</small>
+      <?= copy_field($direct) ?>
     </div>
-    <div class="linkbox">
-      <label>Lien de téléchargement direct</label>
-      <div class="copyrow"><input readonly value="<?= e($direct) ?>"><button class="btn" data-copy="<?= e($direct) ?>">Copier</button></div>
-    </div>
-    <?php if (raw_viewable($mime)): ?>
-    <div class="linkbox">
-      <label>Lien de lecture directe (navigateur, WebView, API)</label>
-      <div class="copyrow"><input readonly value="<?= e($view) ?>"><button class="btn" data-copy="<?= e($view) ?>">Copier</button></div>
+    <?php if ($viewable): ?>
+    <div class="sp-link">
+      <div class="sp-link-label"><?= icon('eye') ?><span>Lien de lecture directe</span></div>
+      <small>Affiche le fichier dans un navigateur, une WebView ou une application.</small>
+      <?= copy_field($view) ?>
     </div>
     <?php endif; ?>
   </div>
+</div>
 <?php else:
     $items = list_dir($abs);
     $crumbs = $sub === '' ? [] : explode('/', $sub);
     $hasIndex = is_file($abs . '/index.html') || is_file($abs . '/index.htm');
+    $current = $sub === '' ? $name : basename($sub);
+    $count = count($items);
 ?>
-  <div class="share-head">
-    <div>
-      <h1 class="break">📁 <?= e($name) ?></h1>
-      <p class="muted">Dossier partagé par <strong><?= e($share['display_name']) ?></strong></p>
-    </div>
-    <div class="toolbar">
-      <?php if ($hasIndex): $site = share_with_key($share, share_url($token, 'site', $sub)); ?>
-        <a class="btn" href="<?= e($site) ?>" target="_blank" rel="noopener">🌐 Ouvrir le site</a>
-      <?php endif; ?>
-      <?php if (class_exists('ZipArchive')): ?>
-      <a class="btn primary" href="<?= e(sub_link($token, $sub, 'zip')) ?>">⬇ Tout télécharger (ZIP)</a>
-      <?php endif; ?>
-    </div>
+<div class="sp-head">
+  <?= ficon('', true, 'lg') ?>
+  <div class="sp-head-text">
+    <h1><?= e($current) ?></h1>
+    <p>Dossier partagé par <strong><?= e($share['display_name']) ?></strong> · <?= $count === 0 ? 'vide' : ($count === 1 ? '1 élément' : $count . ' éléments') ?></p>
   </div>
-  <nav class="crumbs">
-    <a href="<?= e(sub_link($token, '')) ?>"><?= e($name) ?></a>
-    <?php $acc = ''; foreach ($crumbs as $c): $acc = ltrim($acc . '/' . $c, '/'); ?>
-      <span>/</span><a href="<?= e(sub_link($token, $acc)) ?>"><?= e($c) ?></a>
-    <?php endforeach; ?>
-  </nav>
-  <table class="files">
-    <thead><tr><th>Nom</th><th class="hide-sm">Taille</th><th class="hide-sm">Modifié</th><th></th></tr></thead>
+  <div class="sp-head-actions">
+    <?php if ($hasIndex): $site = share_with_key($share, share_url($token, 'site', $sub)); ?>
+      <a class="btn" href="<?= e($site) ?>" target="_blank" rel="noopener"><?= icon('globe') ?><span>Ouvrir le site</span></a>
+    <?php endif; ?>
+    <?php if (class_exists('ZipArchive') && $count > 0): ?>
+      <a class="btn primary" href="<?= e(sub_link($share, $token, $sub, 'zip')) ?>"><?= icon('download') ?><span>Tout télécharger (ZIP)</span></a>
+    <?php endif; ?>
+  </div>
+</div>
+<?php if ($crumbs): ?>
+<nav class="crumbs" aria-label="Emplacement">
+  <a href="<?= e(sub_link($share, $token, '')) ?>"><?= icon('folder') ?><span><?= e($name) ?></span></a>
+  <?php $acc = ''; foreach ($crumbs as $i => $c): $acc = ltrim($acc . '/' . $c, '/'); ?>
+    <span class="sep" aria-hidden="true"><?= icon('chevron-right') ?></span>
+    <?php if ($i === count($crumbs) - 1): ?><strong class="current" aria-current="page"><span><?= e($c) ?></span></strong>
+    <?php else: ?><a href="<?= e(sub_link($share, $token, $acc)) ?>"><span><?= e($c) ?></span></a><?php endif; ?>
+  <?php endforeach; ?>
+</nav>
+<?php endif; ?>
+<div class="card flush sp-table">
+  <?php if (!$items): ?>
+    <?= empty_state('folder', 'Dossier vide', 'Ce dossier ne contient aucun fichier pour le moment.') ?>
+  <?php else: ?>
+  <div class="table-wrap"><table class="table">
+    <thead><tr><th>Nom</th><th class="hide-sm">Taille</th><th class="hide-sm">Modifié</th><th><span class="sr-only">Actions</span></th></tr></thead>
     <tbody>
-    <?php if (!$items): ?><tr><td colspan="4" class="muted center">Dossier vide</td></tr><?php endif; ?>
     <?php foreach ($items as $it): $p = ltrim($sub . '/' . $it['name'], '/'); ?>
       <tr>
-        <td class="name"><span class="file-icon" data-ext="<?= $it['dir'] ? 'dir' : e($it['ext']) ?>"></span>
-          <a href="<?= e(sub_link($token, $p)) ?>"><?= e($it['name']) ?></a></td>
-        <td class="hide-sm"><?= $it['dir'] ? '—' : e(human_size($it['size'])) ?></td>
-        <td class="hide-sm"><?= date('d/m/Y H:i', $it['mtime']) ?></td>
-        <td class="right acts">
-          <?php if (!$it['dir']): $v = sub_link($token, $p, 'raw'); ?>
-            <?php if (raw_viewable(mime_of($abs . '/' . $it['name']))): ?><a class="btn sm" href="<?= e($v) ?>" target="_blank" rel="noopener" title="Afficher">👁</a><?php endif; ?>
-            <button class="btn sm" data-copy="<?= e($v) ?>" title="Copier le lien de lecture directe">🔗</button>
-            <a class="btn sm" href="<?= e(sub_link($token, $p, 'dl')) ?>" title="Télécharger">⬇</a>
+        <td>
+          <div class="cell-main">
+            <?= ficon($it['ext'], $it['dir'], 'sm') ?>
+            <div class="cell-text">
+              <a href="<?= e(sub_link($share, $token, $p)) ?>"><?= e($it['name']) ?></a>
+              <small class="only-sm"><?= $it['dir'] ? 'Dossier' : e(human_size($it['size'])) ?> · <?= date('d/m/Y', $it['mtime']) ?></small>
+            </div>
+          </div>
+        </td>
+        <td class="hide-sm muted"><?= $it['dir'] ? '—' : e(human_size($it['size'])) ?></td>
+        <td class="hide-sm muted"><?= date('d/m/Y H:i', $it['mtime']) ?></td>
+        <td class="acts">
+          <?php if (!$it['dir']): $v = sub_link($share, $token, $p, 'raw'); ?>
+            <?php if (raw_viewable(mime_of($abs . '/' . $it['name']))): ?><a class="btn sm icon ghost" href="<?= e($v) ?>" target="_blank" rel="noopener" title="Afficher" aria-label="Afficher <?= e($it['name']) ?>"><?= icon('eye') ?></a><?php endif; ?>
+            <button type="button" class="btn sm icon ghost hide-xs" data-copy="<?= e($v) ?>" data-copy-msg="Lien de lecture directe copié" title="Copier le lien de lecture directe" aria-label="Copier le lien de <?= e($it['name']) ?>"><?= icon('link') ?></button>
+            <a class="btn sm icon ghost" href="<?= e(sub_link($share, $token, $p, 'dl')) ?>" title="Télécharger" aria-label="Télécharger <?= e($it['name']) ?>"><?= icon('download') ?></a>
+          <?php else: ?>
+            <a class="btn sm icon ghost" href="<?= e(sub_link($share, $token, $p)) ?>" title="Ouvrir le dossier" aria-label="Ouvrir <?= e($it['name']) ?>"><?= icon('chevron-right') ?></a>
           <?php endif; ?>
         </td>
       </tr>
     <?php endforeach; ?>
     </tbody>
-  </table>
-<?php endif; ?>
+  </table></div>
+  <?php endif; ?>
 </div>
+<?php endif; ?>
 <?php page_footer();

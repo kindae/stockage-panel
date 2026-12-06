@@ -1,0 +1,181 @@
+/* =====================================================================
+   Yabiso — pages « Mes sites » (sites.php) et gestion d'un site (site.php)
+   Uniquement des variables du design system : thème sombre automatique.
+   ===================================================================== */
+
+/* ---------- corrections locales des formulaires ---------- */
+.form .switch{flex-direction:row;align-items:center;gap:.75rem;font-weight:500}
+.form .switch .switch-text{font-weight:600}
+.form .choice{display:block}
+.field-label{font-weight:600;font-size:.9rem;color:var(--text)}
+/* préfixe d'adresse : le texte est isolé (dir="ltr") pour que « / » reste à sa place ;
+   s'il est trop long, c'est le début qui est tronqué (« …/site/ ») */
+.input-affix .affix{display:block;flex:0 1 auto;min-width:0;line-height:40px}
+.input-affix input{flex:1 1 8rem;width:auto;min-width:0}
+
+/* =====================================================================
+   Liste des sites
+   ===================================================================== */
+.sites-count{display:inline-flex;align-items:center;height:38px;padding:0 .2rem;color:var(--muted);font-size:.86rem;font-weight:550;white-space:nowrap}
+.sites-count.full{color:var(--warn)}
+
+.site-card{position:relative;display:flex;flex-direction:column;transition:border-color .15s,box-shadow .15s,transform .15s}
+.site-card:hover{border-color:var(--border-2);box-shadow:var(--sh);transform:translateY(-2px)}
+.site-card:focus-within{border-color:var(--border-2)}
+.site-card:has(.site-card-title a:focus-visible){box-shadow:var(--ring);border-color:var(--brand)}
+.site-card .site-thumb{flex:none}
+.site-card.is-off .site-thumb{background:repeating-linear-gradient(135deg,var(--surface-2) 0 12px,var(--surface-3) 12px 24px)}
+.site-thumb-empty span{display:flex;flex-direction:column;align-items:center;gap:.45rem;text-align:center;padding:0 1rem}
+.site-thumb-empty .ic{color:var(--muted);opacity:.85}
+.site-thumb-empty small{font-size:.82rem;font-weight:550;color:var(--muted)}
+
+.site-card-body{flex:1;display:flex;flex-direction:column;gap:.3rem;padding:1rem 1.15rem .35rem;min-width:0}
+.site-card-top{display:flex;align-items:flex-start;justify-content:space-between;gap:.6rem;min-width:0}
+.site-card-top .badge{flex:none;margin-top:.1rem}
+.site-card-title{margin:0;font-size:1.02rem;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.site-card-title a{color:var(--text)}
+.site-card-title a:hover{text-decoration:none}
+.site-card-title a:focus-visible{outline:none}
+/* carte entièrement cliquable (vers « Gérer ») */
+.site-card-title a::after{content:"";position:absolute;inset:0;z-index:1;border-radius:inherit}
+.site-card-url{font-size:.8rem;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.site-card-meta{display:flex;flex-wrap:wrap;gap:.3rem 1rem;margin-top:.3rem;color:var(--muted);font-size:.8rem}
+.site-card-meta span{display:inline-flex;align-items:center;gap:.35rem;white-space:nowrap}
+.site-card-meta .ic{width:14px;height:14px}
+.site-card-foot{position:relative;z-index:2;display:flex;align-items:center;gap:.4rem;padding:.55rem 1.15rem 1.05rem}
+.site-card-foot .btn.icon{margin-left:auto}
+
+/* tuile « Nouveau site » */
+.site-card-new{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.35rem;min-height:280px;padding:1.5rem;border:2px dashed var(--border-2);border-radius:var(--r-lg);color:var(--muted);text-align:center;font-size:.86rem;transition:border-color .15s,background .15s,color .15s}
+.site-card-new:hover{border-color:var(--brand);background:var(--brand-soft);text-decoration:none}
+.site-card-new strong{color:var(--text);font-size:1rem}
+.site-card-new:hover strong{color:var(--brand-text)}
+.site-card-new-ic{display:grid;place-items:center;width:54px;height:54px;margin-bottom:.4rem;border-radius:16px;background:var(--brand-soft);color:var(--brand);transition:transform .2s}
+.site-card-new:hover .site-card-new-ic{transform:scale(1.06);background:var(--surface)}
+
+/* premier site : état vide accueillant */
+.sites-welcome{padding:.5rem 2rem 2.4rem}
+.sites-welcome .empty{padding:2.4rem 1rem .6rem;max-width:560px}
+.sites-welcome .steps{max-width:920px;margin:1.2rem auto 2rem}
+.sites-welcome-cta{display:flex;justify-content:center}
+
+/* =====================================================================
+   Nouveau site
+   ===================================================================== */
+.site-new{max-width:820px;padding:1.75rem 1.9rem;gap:1.4rem}
+.slug-line{display:flex;align-items:center;justify-content:space-between;gap:.3rem 1rem;flex-wrap:wrap;font-weight:400;font-size:.84rem;min-height:1.4rem}
+.slug-final{display:inline-flex;align-items:center;gap:.4rem;min-width:0;max-width:100%;color:var(--muted)}
+.slug-final .ic{flex:none}
+.slug-final b{color:var(--text);font-weight:650}
+.slug-status{display:inline-flex;align-items:center;gap:.35rem;font-weight:600;font-size:.84rem}
+.slug-status:empty{display:none}
+.slug-status.ok{color:var(--ok)}
+.slug-status.bad{color:var(--danger)}
+.slug-status.wait{color:var(--muted)}
+.slug-status .spinner{width:13px;height:13px;border-width:2px}
+.start-choices .choice-body{position:relative}
+.start-extra{padding:1rem 1.1rem;border:1px solid var(--border);border-radius:var(--r);background:var(--surface-2);animation:fade .15s}
+.start-extra input[type=file]{background:var(--surface);padding:.5rem .6rem;cursor:pointer}
+.start-extra input[type=file]::file-selector-button{font:inherit;font-weight:600;font-size:.86rem;margin-right:.8rem;padding:.4rem .8rem;border:1px solid var(--border);border-radius:8px;background:var(--surface-3);color:var(--text);cursor:pointer}
+.start-extra select{background-color:var(--surface)}
+.site-note{display:flex;align-items:flex-start;gap:.6rem;margin:0;padding:.8rem 1rem;border-radius:var(--r);background:var(--info-soft);color:var(--text-2);font-size:.88rem}
+.site-note .ic{flex:none;margin-top:.15rem;color:var(--info)}
+
+/* =====================================================================
+   Gestion d'un site
+   ===================================================================== */
+.site-head-text{min-width:0;max-width:100%}
+.site-title{display:flex;align-items:center;flex-wrap:wrap;gap:.35rem .75rem}
+.site-title>span:first-child{min-width:0;overflow-wrap:anywhere}
+.site-title .badge{font-size:.76rem;height:24px}
+.site-head-url{display:inline-flex;align-items:center;gap:.4rem;max-width:100%;font-size:.9rem;color:var(--brand-text)}
+.site-head-url span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.site-head-actions>details{flex:none !important}
+.site-head-actions .dropdown-menu{min-width:250px}
+
+/* Ordinateur : fichiers + réglages | aperçu, statistiques, conseils, suppression.
+   Tablette et mobile : les deux colonnes s'effacent (display:contents) et les cartes sont réordonnées. */
+.site-layout{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:1.2rem;align-items:start}
+.site-main,.site-side{display:flex;flex-direction:column;gap:1.2rem;min-width:0}
+.site-main>.card+.card,.site-side>.card+.card{margin-top:0}
+.site-files .card-sub{margin-bottom:1.1rem}
+.site-files{grid-area:files}.site-settings-card{grid-area:settings}.site-preview-card{grid-area:preview}
+.site-stats{grid-area:stats}.site-tips{grid-area:tips}.site-delete{grid-area:danger}
+
+/* aperçu */
+.site-preview-card .card-head{margin-bottom:.85rem}
+.site-preview-card .browser{box-shadow:none}
+.site-preview{border-bottom:0}
+.site-preview-open{position:absolute;inset:0;z-index:1}
+.site-preview-open:focus-visible{outline:2px solid var(--brand);outline-offset:-3px}
+.site-preview iframe{transition:opacity .25s}
+.site-preview.reloading iframe{opacity:.35}
+/* Vignettes et aperçu : invisibles tant que le site n'est pas chargé (pas de cadre blanc en thème sombre). */
+@media (scripting:enabled){
+  .site-thumb iframe{opacity:0;transition:opacity .3s}
+  .site-thumb iframe.is-loaded{opacity:1}
+  .site-preview.reloading iframe.is-loaded{opacity:.35}
+}
+
+/* statistiques */
+.site-kv{gap:.55rem 1rem}
+.site-kv dd{font-variant-numeric:tabular-nums}
+
+/* réglages */
+.site-settings{gap:1.2rem}
+.site-settings .stack{gap:1.05rem}
+.site-settings-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:1.1rem 1.5rem;align-items:start}
+.site-settings .switch{padding:.1rem 0;align-items:flex-start}
+.site-settings .switch .track{margin-top:.1rem}
+.slug-warn{display:flex;align-items:flex-start;gap:.4rem;transition:color .15s}
+.slug-warn .ic{flex:none;margin-top:.12rem}
+.slug-warn.on{color:var(--warn);font-weight:600}
+
+/* bon à savoir */
+.tips{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:1rem}
+.tips li{display:flex;align-items:flex-start;gap:.8rem;font-size:.88rem;line-height:1.5}
+.tips li>.ic{flex:none;width:34px;height:34px;padding:8px;border-radius:10px;background:var(--brand-soft);color:var(--brand)}
+.tips li>div{min-width:0}
+.tips li strong{display:block;font-size:.92rem;margin-bottom:.1rem}
+.tips li>div>span{color:var(--muted)}
+.tips code{font-size:.84em}
+
+/* danger */
+.danger-zone .check{font-size:.9rem}
+
+/* =====================================================================
+   Écrans moyens et petits
+   ===================================================================== */
+/* deux colonnes : la colonne des fichiers est étroite → on masque la date */
+@media (min-width:1181px){
+  .site-files .fm-row{grid-template-columns:40px minmax(0,1fr) 92px 96px}
+  .site-files .fm-row .fm-date{display:none}
+}
+@media (max-width:1180px){
+  .site-main,.site-side{display:contents}
+  .site-layout{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"preview stats" "files files" "settings settings" "tips danger"}
+  .site-stats,.site-tips,.site-delete{align-self:stretch}
+}
+@media (max-width:760px){
+  .site-layout{grid-template-columns:minmax(0,1fr);grid-template-areas:"preview" "files" "stats" "settings" "tips" "danger"}
+}
+@media (max-width:640px){
+  .site-card-new{display:none}
+  .sites-welcome{padding:.2rem 1.1rem 1.6rem}
+  .sites-welcome .empty{padding-top:1.6rem}
+  .sites-welcome .steps{grid-template-columns:1fr;margin-bottom:1.5rem}
+  .sites-welcome-cta .btn{width:100%}
+  .sites-count{flex:none;height:auto}
+  .site-new{padding:1.2rem 1.1rem}
+  .site-new .form-actions .btn.grad{flex:1}
+  .start-choices{grid-template-columns:1fr;gap:.55rem}
+  .start-choices .choice-body{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;column-gap:.85rem;row-gap:.05rem;padding:.8rem 2.7rem .8rem .9rem}
+  .start-choices .choice-body>.ic{grid-row:span 2;width:38px;height:38px;padding:8px;margin:0}
+  .start-choices .choice input:checked+.choice-body::after{top:50%;transform:translateY(-50%)}
+  .input-affix .affix{max-width:48%}
+  .site-kv{grid-template-columns:auto 1fr}
+  .site-kv dd{text-align:right;margin-bottom:0}
+  .site-head-actions{flex-wrap:nowrap}
+  .site-head-actions>.btn{min-width:0}
+  .site-head-actions>.btn span{overflow:hidden;text-overflow:ellipsis}
+}

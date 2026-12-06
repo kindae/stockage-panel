@@ -1,6 +1,6 @@
 -- ============================================================
 -- Yabiso Cloud Stockage — schéma de la base de données (SQLite)
--- Version du schéma : 2
+-- Version du schéma : 3
 -- Fichier généré par bin/export-sql.php à partir de inc/schema.php
 -- ============================================================
 -- L'application crée et met à jour ce schéma automatiquement : ce fichier est fourni pour référence.
@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS "users" (
   "invite_code_id" INTEGER NULL,
   "created_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   "last_login" TEXT NULL,
+  "usage_mode" TEXT NULL,
   CONSTRAINT "uq_users_username" UNIQUE ("username"),
   CONSTRAINT "uq_users_folder" UNIQUE ("folder")
 );
@@ -51,6 +52,24 @@ CREATE TABLE IF NOT EXISTS "shares" (
 );
 
 CREATE INDEX IF NOT EXISTS "idx_shares_user_path" ON "shares" ("user_id", "path");
+
+CREATE TABLE IF NOT EXISTS "sites" (
+  "id" INTEGER PRIMARY KEY AUTOINCREMENT,
+  "user_id" INTEGER NOT NULL,
+  "slug" TEXT NOT NULL,
+  "title" TEXT NOT NULL,
+  "path" TEXT NOT NULL,
+  "active" INTEGER NOT NULL DEFAULT 1,
+  "blocked" INTEGER NOT NULL DEFAULT 0,
+  "spa" INTEGER NOT NULL DEFAULT 0,
+  "visits" INTEGER NOT NULL DEFAULT 0,
+  "last_visit" TEXT NULL,
+  "created_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT "uq_sites_slug" UNIQUE ("slug"),
+  FOREIGN KEY ("user_id") REFERENCES "users" ("id") ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS "idx_sites_user_path" ON "sites" ("user_id", "path");
 
 CREATE TABLE IF NOT EXISTS "invite_codes" (
   "id" INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -110,4 +129,4 @@ CREATE INDEX IF NOT EXISTS "idx_logs_action_ip" ON "logs" ("action", "ip", "crea
 
 CREATE INDEX IF NOT EXISTS "idx_logs_user" ON "logs" ("user_id");
 
-INSERT OR IGNORE INTO "settings" ("key", value) VALUES ('schema_version', '2');
+INSERT OR IGNORE INTO "settings" ("key", value) VALUES ('schema_version', '3');

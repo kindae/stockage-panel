@@ -1,7 +1,7 @@
 <?php
 require __DIR__ . '/inc/bootstrap.php';
 if (needs_setup()) redirect('setup.php');
-if (current_user()) redirect('files.php');
+if ($cu = current_user()) redirect(home_path($cu));
 
 $err = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -24,7 +24,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $_SESSION['uid'] = (int)$u['id'];
                 db()->prepare('UPDATE users SET last_login = CURRENT_TIMESTAMP WHERE id = ?')->execute([$u['id']]);
                 log_action('login', '', (int)$u['id']);
-                redirect('files.php');
+                redirect(home_path($u));
             }
         } else {
             log_action('login_fail', $login, null);
@@ -32,19 +32,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 }
-page_header('Connexion');
+$open = setting('registration_open', '1') === '1';
+page_header('Connexion', '', ['layout' => 'auth', 'css' => ['pages.css']]);
 ?>
-<div class="card narrow">
-  <h1>Connexion</h1>
-  <p class="muted">Accédez à votre espace de stockage.</p>
-  <?php if ($err): ?><div class="alert error"><?= e($err) ?></div><?php endif; ?>
-  <form method="post" class="form">
-    <?= csrf_field() ?>
-    <label>Identifiant ou e-mail<input name="username" required autofocus value="<?= e($_POST['username'] ?? '') ?>" autocomplete="username"></label>
-    <label>Mot de passe<input type="password" name="password" required autocomplete="current-password"></label>
-    <button class="btn primary">Se connecter</button>
-  </form>
-  <p class="center small"><a href="<?= e(url('forgot.php')) ?>">Mot de passe oublié ?</a></p>
-  <p class="center">Pas encore de compte ? <a href="<?= e(url('register.php')) ?>">S’inscrire avec un code</a></p>
+<h1>Connexion</h1>
+<p class="lead">Heureux de vous revoir ! Connectez-vous à votre espace.</p>
+<?php if ($err): ?><div class="alert error" role="alert"><?= icon('x-circle') ?><div><?= e($err) ?></div></div><?php endif; ?>
+<form method="post" class="form">
+  <?= csrf_field() ?>
+  <label>Identifiant ou e-mail
+    <input name="username" required autofocus value="<?= e($_POST['username'] ?? '') ?>" autocomplete="username" autocapitalize="none" spellcheck="false">
+  </label>
+  <div class="field">
+    <div class="label-row"><label for="loginPw">Mot de passe</label><a href="<?= e(url('forgot.php')) ?>">Mot de passe oublié ?</a></div>
+    <span class="pw-field">
+      <input type="password" id="loginPw" name="password" required autocomplete="current-password">
+      <button type="button" class="btn icon ghost pw-toggle" data-reveal="loginPw" aria-label="Afficher le mot de passe" aria-pressed="false" title="Afficher / masquer"><?= icon('eye') ?></button>
+    </span>
+  </div>
+  <button class="btn primary block lg"><span>Se connecter</span><?= icon('arrow-right') ?></button>
+</form>
+<div class="auth-links">
+  <?php if ($open): ?><span>Pas encore de compte ? <a href="<?= e(url('register.php')) ?>">Créer un compte</a></span><?php endif; ?>
 </div>
 <?php page_footer();

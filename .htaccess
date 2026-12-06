@@ -15,11 +15,16 @@ DirectoryIndex index.php
   RewriteRule ^s/([A-Za-z0-9_-]+)/f/?$ s.php?t=$1&raw=1 [QSA,L]
   RewriteRule ^s/([A-Za-z0-9_-]+)/f/(.+)$ s.php?t=$1&p=$2&raw=1 [QSA,L,B]
   RewriteRule ^s/([A-Za-z0-9_-]+)/?$ s.php?t=$1 [QSA,L]
+  # Sites hébergés (HTML, CSS, JavaScript) :
+  #   /site/mon-site/          page d'accueil (index.html)
+  #   /site/mon-site/a/b.css   n'importe quel fichier du site
+  RewriteRule ^site/([a-z0-9-]+)$ web.php?n=$1 [QSA,L]
+  RewriteRule ^site/([a-z0-9-]+)/(.*)$ web.php?n=$1&p=$2 [QSA,L,B]
 </IfModule>
 
 # Protéger les dossiers internes
 <IfModule mod_rewrite.c>
-  RewriteRule ^(data|storage|inc|database|bin|docs)(/|$) - [F,L]
+  RewriteRule ^(data|storage|inc|database|bin|docs|templates)(/|$) - [F,L]
 </IfModule>
 <FilesMatch "^(config\.php|config\.sample\.php|\.user\.ini|README\.md)$">
   <IfModule mod_authz_core.c>
