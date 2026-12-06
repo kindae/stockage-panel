@@ -26,19 +26,21 @@ try {
         $rel = clean_rel($_GET['path'] ?? '');
         $abs = abs_path($root, $rel);
         if (!is_dir($abs)) json_out(['ok' => false, 'error' => 'Dossier introuvable.'], 404);
-        $items = list_dir($abs);
-        $st = db()->prepare('SELECT path, token FROM shares WHERE user_id = ?');
-        $st->execute([$owner['id']]);
-        $shared = array_column($st->fetchAll(), 'token', 'path');
-        foreach ($items as &$it) {
-            $p = ($rel === '' ? '' : $rel . '/') . $it['name'];
-            $it['shared'] = isset($shared[$p]);
-            $it['editable'] = !$it['dir'] && is_text_ext($it['ext']) && $it['size'] <= cfg('max_edit_size');
+        $items = decorate_items($owner, list_dir($abs), $rel);
+        // Site publié qui contient ce dossier (le plus proche), pour « Voir sur le site ».
+        $here = null;
+        foreach (sites_by_path((int)$owner['id']) as $sp => $s) {
+            $sp = (string)$sp;
+            if ($sp !== '' && $rel !== $sp && strpos($rel . '/', $sp . '/') !== 0) continue;
+            if ($here !== null && strlen($sp) <= strlen($here['path'])) continue;
+            $here = ['id' => (int)$s['id'], 'title' => $s['title'], 'slug' => $s['slug'], 'path' => $sp, 'url' => site_url($s),
+                     'online' => $s['active'] && !$s['blocked'] && $s['owner_active']];
         }
         if (random_int(1, 40) === 1) trash_autopurge();
         $used = user_usage($owner);
         $tc = db()->prepare('SELECT COUNT(*) FROM trash WHERE user_id = ?'); $tc->execute([$owner['id']]);
-        json_out(['ok' => true, 'path' => $rel, 'items' => $items, 'used' => $used, 'quota' => user_quota($owner),
+        unset($it);
+        json_out(['ok' => true, 'path' => $rel, 'items' => $items, 'here' => $here, 'used' => $used, 'quota' => user_quota($owner),
             'trash_count' => (int)$tc->fetchColumn(), 'trash_enabled' => trash_enabled(),
             'max_upload' => max_upload_bytes()]);
     }
@@ -51,7 +53,7 @@ try {
         if (file_exists($abs)) throw new RuntimeException('Un élément porte déjà ce nom.');
         mkdir($abs, 0750, true);
         log_action('mkdir', $owner['folder'] . '/' . ltrim($rel . '/' . $name, '/'));
-        json_out(['ok' => true]);
+        json_out(['ok' => true, 'path' => ltrim($rel . '/' . $name, '/')]);
     }
 
     case 'upload': {
@@ -79,7 +81,7 @@ try {
         if (!move_uploaded_file($f['tmp_name'], $dirAbs . '/' . $name)) throw new RuntimeException('Échec de l’enregistrement du fichier.');
         @chmod($dirAbs . '/' . $name, 0640);
         log_action('upload', $owner['folder'] . '/' . ltrim($dirRel . '/' . $name, '/'));
-        json_out(['ok' => true, 'name' => $name]);
+        json_out(['ok' => true, 'name' => $name, 'path' => ltrim($dirRel . '/' . $name, '/'), 'replaced' => $replace]);
     }
 
     case 'rename': {
@@ -94,10 +96,11 @@ try {
         $newAbs = abs_path($root, $newRel);
         if ($newAbs === $abs) json_out(['ok' => true]);
         if (file_exists($newAbs) && strtolower($newAbs) !== strtolower($abs)) throw new RuntimeException('Un élément porte déjà ce nom.');
-        rename($abs, $newAbs);
+        if (!@rename($abs, $newAbs)) throw new RuntimeException('Impossible de renommer cet élément.');
         shares_moved((int)$owner['id'], $rel, $newRel);
+        sites_moved((int)$owner['id'], $rel, $newRel);
         log_action('rename', $rel . ' → ' . $newRel);
-        json_out(['ok' => true]);
+        json_out(['ok' => true, 'path' => $newRel]);
     }
 
     case 'move': {
@@ -112,8 +115,10 @@ try {
             if ($dest === $rel || strpos($dest . '/', $rel . '/') === 0) throw new RuntimeException('Impossible de déplacer un dossier dans lui-même.');
             $name = basename($rel);
             if (file_exists($destAbs . '/' . $name)) throw new RuntimeException('« ' . $name . ' » existe déjà dans la destination.');
-            rename($abs, $destAbs . '/' . $name);
+            if (!file_exists($abs)) throw new RuntimeException('« ' . $name . ' » est introuvable.');
+            if (!@rename($abs, $destAbs . '/' . $name)) throw new RuntimeException('Impossible de déplacer « ' . $name . ' ».');
             shares_moved((int)$owner['id'], $rel, ltrim($dest . '/' . $name, '/'));
+            sites_moved((int)$owner['id'], $rel, ltrim($dest . '/' . $name, '/'));
             log_action('move', $rel . ' → ' . $dest);
         }
         json_out(['ok' => true]);
@@ -128,6 +133,7 @@ try {
             if (!file_exists($abs)) continue;
             trash_put($owner, $rel, (int)$me['id']);
             shares_deleted((int)$owner['id'], $rel);
+            sites_deleted((int)$owner['id'], $rel);
             log_action(trash_enabled() ? 'trash' : 'delete', $owner['folder'] . '/' . $rel);
         }
         json_out(['ok' => true, 'trash' => trash_enabled()]);
@@ -235,7 +241,44 @@ try {
     case 'search': {
         $q = trim((string)($_GET['q'] ?? ''));
         if (mb_strlen($q) < 2) throw new RuntimeException('Tapez au moins 2 caractères.');
-        json_out(['ok' => true, 'results' => search_files($root, $q)]);
+        $res = search_files($root, $q);
+        $out = [];
+        foreach ($res as $r) { $dir = dirname($r['path']) === '.' ? '' : dirname($r['path']); $out[] = decorate_items($owner, [$r], $dir)[0]; }
+        json_out(['ok' => true, 'results' => $out]);
+    }
+
+    case 'usage': {
+        json_out(['ok' => true, 'used' => user_usage($owner), 'quota' => user_quota($owner)]);
+    }
+
+    case 'unzip': {
+        // Extrait une archive ZIP de l'espace : dans « dest », ou dans un nouveau dossier portant le nom de l'archive.
+        $rel = clean_rel($_POST['path'] ?? '');
+        $abs = abs_path($root, $rel);
+        if (!is_file($abs) || strtolower(pathinfo($abs, PATHINFO_EXTENSION)) !== 'zip') throw new RuntimeException('Choisissez un fichier .zip.');
+        $parent = dirname($rel) === '.' ? '' : dirname($rel);
+        if (isset($_POST['dest'])) {
+            $dest = clean_rel((string)$_POST['dest']);
+        } else {
+            $base = pathinfo($rel, PATHINFO_FILENAME);
+            if (!valid_name($base)) $base = 'archive';
+            $dest = ltrim($parent . '/' . unique_name(abs_path($root, $parent), $base), '/');
+        }
+        @set_time_limit(0);
+        $r = zip_extract($owner, $abs, $dest, !empty($_POST['strip']));
+        if (!empty($_POST['delete'])) @unlink($abs);
+        log_action('unzip', $owner['folder'] . '/' . $rel . ' → /' . $dest . ' (' . $r['files'] . ' fichiers)');
+        json_out(['ok' => true, 'dest' => $dest] + $r);
+    }
+
+    case 'site_check_slug': {
+        $slug = strtolower(trim((string)($_GET['slug'] ?? '')));
+        $except = isset($_GET['id']) ? (int)$_GET['id'] : null;
+        $problem = slug_problem($slug);
+        $available = $problem === null && site_slug_available($slug, $except);
+        if ($problem === null && !$available) $problem = 'Cette adresse est déjà prise.';
+        json_out(['ok' => true, 'slug' => $slug, 'available' => $available, 'problem' => $problem,
+                  'url' => $problem === null ? site_url(['slug' => $slug]) : null]);
     }
 
     case 'tree': {
@@ -252,6 +295,34 @@ try {
     }
 } catch (RuntimeException $ex) {
     json_out(['ok' => false, 'error' => $ex->getMessage()], 400);
+}
+
+/** Ajoute aux éléments listés : lien partagé, site publié, sites contenus, éditable. */
+function decorate_items(array $owner, array $items, string $rel): array {
+    static $shared = null, $sites = null;
+    if ($shared === null) {
+        $st = db()->prepare('SELECT path, token FROM shares WHERE user_id = ?');
+        $st->execute([$owner['id']]);
+        $shared = array_column($st->fetchAll(), 'token', 'path');
+        $sites = sites_by_path((int)$owner['id']);
+    }
+    foreach ($items as &$it) {
+        $p = ($rel === '' ? '' : $rel . '/') . $it['name'];
+        $it['shared'] = isset($shared[$p]);
+        $it['editable'] = !$it['dir'] && is_text_ext($it['ext']) && $it['size'] <= cfg('max_edit_size');
+        if ($it['dir']) {
+            if (isset($sites[$p])) {
+                $s = $sites[$p];
+                $it['site'] = ['id' => (int)$s['id'], 'title' => $s['title'], 'slug' => $s['slug'], 'url' => site_url($s),
+                               'online' => $s['active'] && !$s['blocked'] && $s['owner_active']];
+            }
+            $n = 0;
+            foreach ($sites as $sp => $_) if ($sp === $p || strpos($sp, $p . '/') === 0) $n++;
+            if ($n) $it['sites'] = $n;
+        }
+    }
+    unset($it);
+    return $items;
 }
 
 function upload_error(int $code): string {

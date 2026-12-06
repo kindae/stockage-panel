@@ -34,7 +34,9 @@ $my .= "INSERT INTO `settings` (`key`, `value`) VALUES\n"
     . "  ('pretty_urls', '1'),\n"
     . "  ('trash_enabled', '1'),\n"
     . "  ('trash_days', '30'),\n"
-    . "  ('trash_counts_quota', '1');\n\n"
+    . "  ('trash_counts_quota', '1'),\n"
+    . "  ('sites_enabled', '1'),\n"
+    . "  ('sites_max', '10');\n\n"
     . "SET FOREIGN_KEY_CHECKS = 1;\n";
 file_put_contents(dirname(__DIR__) . '/database/yabiso.sql', $my);
 

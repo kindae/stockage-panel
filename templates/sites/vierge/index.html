@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Le titre affiché dans l’onglet du navigateur et dans Google -->
+  <title>{{TITLE}}</title>
+  <meta name="description" content="Décrivez votre site en une phrase.">
+  <!-- La mise en forme est dans style.css, l’interactivité dans script.js -->
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!--
+    Bienvenue ! Ce fichier index.html est la page d’accueil de votre site.
+    Modifiez-le directement depuis votre espace (bouton « Modifier »), ou remplacez-le par le vôtre.
+    Pour ajouter une page, créez par exemple « contact.html » : elle sera visible à l’adresse …/contact
+  -->
+  <header class="top">
+    <div class="wrap">
+      <a class="brand" href="./">{{TITLE}}</a>
+      <nav>
+        <a href="./">Accueil</a>
+        <!-- Ajoutez vos liens ici, par ex. <a href="contact.html">Contact</a> -->
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="hello">
+      <p class="tag">Votre site est en ligne</p>
+      <h1>{{TITLE}}</h1>
+      <p class="lead">Voici votre point de départ. Remplacez ce texte par le vôtre, ajoutez des images et de nouvelles pages : chaque modification est visible immédiatement.</p>
+      <button class="btn" type="button" id="hello">Dire bonjour</button>
+      <p class="answer" id="answer" aria-live="polite"></p>
+    </section>
+
+    <section class="cards" aria-label="Pour bien démarrer">
+      <article class="card">
+        <h2>1. Modifiez le texte</h2>
+        <p>Ouvrez <code>index.html</code> et changez les titres et les paragraphes.</p>
+      </article>
+      <article class="card">
+        <h2>2. Changez les couleurs</h2>
+        <p>Dans <code>style.css</code>, modifiez la variable <code>--accent</code>.</p>
+      </article>
+      <article class="card">
+        <h2>3. Ajoutez des images</h2>
+        <p>Envoyez vos images, puis : <code>&lt;img src="photo.jpg" alt=""&gt;</code></p>
+      </article>
+    </section>
+  </main>
+
+  <footer class="wrap foot">
+    <p>© {{YEAR}} {{AUTHOR}}</p>
+  </footer>
+
+  <script src="script.js"></script>
+</body>
+</html>

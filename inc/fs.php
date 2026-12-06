@@ -8,6 +8,7 @@ function user_root(array $u): string {
 
 function valid_name(string $name): bool {
     if ($name === '' || $name === '.' || $name === '..') return false;
+    if (!mb_check_encoding($name, 'UTF-8')) return false;
     if (mb_strlen($name) > 180) return false;
     if (preg_match('#[/\\\\\x00-\x1F<>:"|?*]#u', $name)) return false;
     if ($name[0] === '.' && preg_match('/^\.ht/i', $name)) return false;
@@ -102,7 +103,9 @@ function unique_name(string $dir, string $name): string {
 }
 
 function is_text_ext(string $ext): bool {
-    return in_array($ext, ['txt','md','json','xml','yml','yaml','csv','html','htm','css','js','ts','jsx','tsx','php','py','java','kt','kts','swift','dart','gradle','properties','ini','env','sh','bat','sql','log','plist','conf','cfg','toml','vue','c','h','cpp','m','rb','go','rs','gitignore','txt'], true);
+    return in_array($ext, ['txt','md','json','xml','yml','yaml','csv','tsv','html','htm','css','scss','less','js','mjs','ts','jsx','tsx','map','svg','webmanifest',
+        'php','py','java','kt','kts','swift','dart','gradle','properties','ini','env','sh','bat','sql','log','plist','conf','cfg','toml','vue',
+        'c','h','cpp','m','rb','go','rs','gitignore'], true);
 }
 
 function mime_of(string $path): string {
@@ -134,9 +137,9 @@ function raw_viewable(string $mime): bool {
     return (bool)preg_match('#^(text/|image/|video/|audio/|font/|application/(json|manifest\+json|xml|xhtml\+xml|pdf|wasm))#', $mime);
 }
 
-/** Contenu pouvant exécuter du script s'il est ouvert comme page (HTML, SVG, XML). */
+/** Contenu pouvant exécuter du script s'il est ouvert comme page (HTML, SVG, XML…). */
 function is_active_content(string $mime): bool {
-    return (bool)preg_match('#^(text/html|image/svg\+xml|application/(xhtml\+xml|xml))#', $mime);
+    return (bool)preg_match('#^(text/(html|xml|xsl)|image/svg\+xml|application/(xhtml\+xml|xml|xslt\+xml|[a-z0-9.-]+\+xml))#i', $mime);
 }
 
 /**
@@ -171,16 +174,28 @@ function send_file(string $path, $mode, ?string $name = null): void {
         if (trim($_SERVER['HTTP_IF_NONE_MATCH'] ?? '') === $etag) { http_response_code(304); exit; }
     } else {
         $inline = $mode === 'inline' && inline_safe($mime);
-        header("Content-Security-Policy: default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; sandbox");
+        // Le lecteur PDF des navigateurs ne s'affiche pas dans un document « sandbox » : pas de CSP pour un PDF affiché.
+        if (!($inline && $mime === 'application/pdf')) {
+            header("Content-Security-Policy: default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; sandbox");
+        }
         $risky = (bool)preg_match('#^(text/|image/svg|application/(xhtml|javascript|xml))#', $mime);
         $ctype = $inline ? $mime : ($risky ? 'application/octet-stream' : $mime);
-        header('Cache-Control: private, max-age=0');
+        $etag = '"' . dechex($mtime) . '-' . dechex($size) . ($inline ? 'i' : 'd') . '"';
+        header('Cache-Control: private, no-cache');
+        header('ETag: ' . $etag);
+        header('Last-Modified: ' . gmdate('D, d M Y H:i:s', $mtime) . ' GMT');
+        if (trim($_SERVER['HTTP_IF_NONE_MATCH'] ?? '') === $etag) { http_response_code(304); exit; }
     }
     header('Content-Type: ' . $ctype);
     $disp = $inline ? 'inline' : 'attachment';
     $ascii = preg_replace('/[^\x20-\x7E]|["\\\\]/', '_', $name);
     header("Content-Disposition: $disp; filename=\"$ascii\"; filename*=UTF-8''" . rawurlencode($name));
     header('Accept-Ranges: bytes');
+    output_file($path, (int)$size);
+}
+
+/** Envoie le contenu d'un fichier (requêtes partielles Range, HEAD) puis termine. */
+function output_file(string $path, int $size): void {
     $start = 0; $end = $size - 1;
     if ($size > 0 && isset($_SERVER['HTTP_RANGE']) && preg_match('/bytes=(\d*)-(\d*)/', $_SERVER['HTTP_RANGE'], $m)) {
         if ($m[1] === '' && $m[2] !== '') { $start = max(0, $size - (int)$m[2]); }
@@ -356,4 +371,100 @@ function search_files(string $root, string $q, int $limit = 200): array {
         if (count($out) >= $limit) break;
     }
     return $out;
+}
+
+/* ===================== Extraction ZIP ===================== */
+
+/**
+ * Extrait une archive ZIP dans un dossier de l'espace du membre, sans jamais en sortir.
+ * - noms invalides, fichiers .htaccess, __MACOSX… ignorés ;
+ * - $strip : retire le dossier racine unique (« mon-site/index.html » → « index.html ») ;
+ * - les fichiers existants sont remplacés (mise à jour d'un site) ;
+ * - quota vérifié avant, taille réelle contrôlée pendant l'extraction (archives piégées).
+ * Retourne ['files' => n, 'dirs' => n, 'bytes' => n, 'skipped' => [noms…]].
+ */
+function zip_extract(array $owner, string $zipAbs, string $destRel, bool $strip = true): array {
+    if (!class_exists('ZipArchive')) throw new RuntimeException('L’extraction des fichiers ZIP n’est pas disponible sur ce serveur (extension « zip » de PHP).');
+    $zip = new ZipArchive();
+    if ($zip->open($zipAbs) !== true) throw new RuntimeException('Archive ZIP illisible ou endommagée.');
+    try {
+        $n = $zip->numFiles;
+        if ($n > 5000) throw new RuntimeException('Archive trop grande : 5 000 fichiers au maximum.');
+        $entries = []; $skipped = [];
+        for ($i = 0; $i < $n; $i++) {
+            $st = $zip->statIndex($i);
+            if (!$st) continue;
+            $raw = str_replace('\\', '/', (string)$st['name']);
+            $isDir = substr($raw, -1) === '/';
+            $parts = array_values(array_filter(explode('/', $raw), fn($p) => $p !== '' && $p !== '.'));
+            if (!$parts || $parts[0] === '__MACOSX' || in_array(end($parts), ['.DS_Store', 'Thumbs.db', 'desktop.ini'], true)) continue;
+            $ok = true;
+            foreach ($parts as $p) if (!valid_name($p)) { $ok = false; break; }
+            if (!$ok) { $skipped[] = $raw; continue; }
+            $entries[] = ['i' => $i, 'parts' => $parts, 'dir' => $isDir, 'size' => (int)$st['size']];
+        }
+        // Dossier racine unique → contenu remonté d'un niveau
+        if ($strip && $entries) {
+            $first = $entries[0]['parts'][0];
+            $single = true;
+            foreach ($entries as $e) {
+                if ($e['parts'][0] !== $first || (!$e['dir'] && count($e['parts']) === 1)) { $single = false; break; }
+            }
+            if ($single) {
+                $tmp = [];
+                foreach ($entries as $e) { array_shift($e['parts']); if ($e['parts']) $tmp[] = $e; }
+                $entries = $tmp;
+            }
+        }
+        $root = user_root($owner);
+        $destRel = clean_rel($destRel);
+        $destAbs = abs_path($root, $destRel);
+        if (file_exists($destAbs) && !is_dir($destAbs)) throw new RuntimeException('La destination n’est pas un dossier.');
+        // Quota : taille décompressée annoncée, moins les fichiers remplacés
+        $need = 0;
+        foreach ($entries as $e) {
+            if ($e['dir']) continue;
+            $t = $destAbs . '/' . implode('/', $e['parts']);
+            $need += $e['size'] - (is_file($t) ? (int)filesize($t) : 0);
+        }
+        $free = user_quota($owner) - user_usage($owner);
+        if ($need > $free) {
+            throw new RuntimeException('Espace insuffisant : l’archive décompressée fait ' . human_size($need) . ', il reste ' . human_size(max(0, $free)) . '.');
+        }
+        if (!is_dir($destAbs)) mkdir($destAbs, 0750, true);
+        $files = 0; $dirs = 0; $bytes = 0;
+        foreach ($entries as $e) {
+            $rel = implode('/', $e['parts']);
+            $target = $destAbs . '/' . $rel;
+            if ($e['dir']) {
+                if (is_dir($target)) continue;
+                if (file_exists($target)) { $skipped[] = $rel; continue; }
+                mkdir($target, 0750, true); $dirs++;
+                continue;
+            }
+            $parent = dirname($target);
+            if (!is_dir($parent)) {
+                if (file_exists($parent)) { $skipped[] = $rel; continue; }
+                mkdir($parent, 0750, true);
+            }
+            if (is_dir($target)) { $skipped[] = $rel; continue; }
+            abs_path($root, ltrim($destRel . '/' . $rel, '/')); // aucun lien symbolique ne doit faire sortir de l'espace
+            $in = method_exists($zip, 'getStreamIndex') ? $zip->getStreamIndex($e['i']) : $zip->getStream((string)$zip->getNameIndex($e['i']));
+            if (!$in) { $skipped[] = $rel; continue; }
+            $tmp = $parent . '/.yzip-' . bin2hex(random_bytes(6));
+            $out = fopen($tmp, 'wb');
+            $copied = stream_copy_to_stream($in, $out, $e['size'] + 1);
+            fclose($in); fclose($out);
+            if ($copied === false || $copied > $e['size']) {
+                @unlink($tmp);
+                throw new RuntimeException('Archive invalide : la taille réelle de « ' . $rel . ' » ne correspond pas à celle annoncée.');
+            }
+            if (!rename($tmp, $target)) { @unlink($tmp); $skipped[] = $rel; continue; }
+            @chmod($target, 0640);
+            $files++; $bytes += $copied;
+        }
+        return ['files' => $files, 'dirs' => $dirs, 'bytes' => $bytes, 'skipped' => array_slice($skipped, 0, 50)];
+    } finally {
+        $zip->close();
+    }
 }

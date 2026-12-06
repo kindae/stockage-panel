@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- À MODIFIER : le titre et la description apparaissent dans Google et lors des partages. -->
+  <title>{{TITLE}} — L’application qui vous simplifie la vie</title>
+  <meta name="description" content="{{TITLE}} : décrivez ici votre application en une phrase claire.">
+  <meta property="og:title" content="{{TITLE}}">
+  <meta property="og:description" content="Décrivez ici votre application en une phrase claire.">
+  <meta name="theme-color" content="#4f46e5">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%234f46e5'/%3E%3Cstop offset='1' stop-color='%239333ea'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Cpath d='M22 18h20v28H22z' fill='none' stroke='white' stroke-width='4' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- ========== En-tête ========== -->
+  <header class="nav">
+    <div class="wrap nav-inner">
+      <a class="logo" href="./" aria-label="{{TITLE}}, accueil">
+        <!-- À MODIFIER : remplacez ce carré par votre logo, par ex. <img src="logo.png" alt="" width="36" height="36"> -->
+        <span class="logo-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 18h2"/></svg></span>
+        <span class="logo-name">{{TITLE}}</span>
+      </a>
+      <nav class="nav-links" aria-label="Navigation">
+        <a href="#atouts">Atouts</a>
+        <a href="#captures">Captures</a>
+        <a class="nav-cta" href="#telecharger">Télécharger</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <!-- ========== Présentation ========== -->
+    <section class="hero">
+      <div class="wrap hero-inner">
+        <div class="hero-text">
+          <!-- À MODIFIER : petite étiquette, nom et accroche de votre application -->
+          <p class="pill"><span class="pill-dot"></span>Nouveau · Version 1.0</p>
+          <h1>{{TITLE}}</h1>
+          <p class="lead">L’application simple et rapide qui vous aide au quotidien. Décrivez ici, en une ou deux phrases, ce qu’elle apporte à vos utilisateurs.</p>
+
+          <!-- À MODIFIER : remplacez « # » par les liens de votre application sur les boutiques -->
+          <div class="stores">
+            <a class="store" href="#" data-store="android">
+              <svg class="store-ic" viewBox="0 0 24 24" aria-hidden="true">
+                <path fill="#00c3ff" d="M3.6 2.3 13.5 12l-9.9 9.7c-.4-.2-.6-.6-.6-1.1V3.4c0-.5.2-.9.6-1.1z"/>
+                <path fill="#00e676" d="M3.6 2.3 16.9 8.8 13.5 12z"/>
+                <path fill="#ff3d57" d="M3.6 21.7 13.5 12l3.4 3.2z"/>
+                <path fill="#ffd400" d="m16.9 8.8 3.4 1.9c.9.5.9 2.1 0 2.6l-3.4 1.9-3.4-3.2z"/>
+              </svg>
+              <span><small>Disponible sur</small><b>Google Play</b></span>
+            </a>
+            <a class="store" href="#" data-store="ios">
+              <svg class="store-ic" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12.15 6.9c-.95 0-2.42-1.08-3.96-1.04-2.04.03-3.91 1.18-4.96 3.01-2.12 3.68-.55 9.1 1.52 12.09 1.01 1.45 2.2 3.09 3.79 3.04 1.52-.07 2.09-.99 3.94-.99 1.83 0 2.35.99 3.96.95 1.64-.03 2.68-1.48 3.68-2.95 1.15-1.69 1.63-3.33 1.66-3.42-.04-.01-3.18-1.22-3.22-4.86-.03-3.04 2.48-4.49 2.6-4.56-1.43-2.09-3.63-2.32-4.39-2.38-2-.16-3.68 1.09-4.62 1.09zm3.38-3.07c.84-1.01 1.4-2.43 1.25-3.83-1.21.05-2.66.8-3.53 1.82-.78.9-1.46 2.34-1.27 3.71 1.34.1 2.71-.69 3.55-1.7z"/></svg>
+              <span><small>Télécharger dans l’</small><b>App Store</b></span>
+            </a>
+          </div>
+
+          <ul class="proof">
+            <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Gratuit</li>
+            <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Sans publicité</li>
+            <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Vos données protégées</li>
+          </ul>
+        </div>
+
+        <!-- Maquette de téléphone dessinée en CSS : remplacez son contenu par une capture si vous le souhaitez,
+             par ex. <img class="phone-img" src="images/accueil.png" alt="Écran d’accueil"> à la place de <div class="app">…</div> -->
+        <div class="hero-visual" aria-hidden="true">
+          <div class="phone">
+            <div class="phone-screen">
+              <div class="app">
+                <div class="app-status"><span class="app-time">9:41</span><span class="app-icons"><i></i><i></i><i></i></span></div>
+                <div class="app-head">
+                  <div><small>Bonjour</small><strong>Votre journée</strong></div>
+                  <span class="app-avatar"></span>
+                </div>
+                <div class="app-card">
+                  <small>Objectif du jour</small>
+                  <strong>72 %</strong>
+                  <span class="app-bar"><span></span></span>
+                </div>
+                <div class="app-row"><span class="app-ic c1"></span><span class="app-lines"><b></b><i></i></span><span class="app-chip">10:00</span></div>
+                <div class="app-row"><span class="app-ic c2"></span><span class="app-lines"><b></b><i></i></span><span class="app-chip">14:30</span></div>
+                <div class="app-row"><span class="app-ic c3"></span><span class="app-lines"><b></b><i></i></span><span class="app-chip">18:00</span></div>
+                <div class="app-tabs"><span class="on"></span><span></span><span></span><span></span></div>
+              </div>
+            </div>
+          </div>
+          <div class="float float-a"><span class="float-ic">
+            <svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></span><span><b>Objectif atteint</b><small>Bravo, continuez !</small></span></div>
+          <div class="float float-b"><svg viewBox="0 0 24 24"><path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/></svg><b>4,8</b><small>sur 5</small></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========== Atouts ========== -->
+    <section id="atouts" class="section">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <p class="kicker">Atouts</p>
+          <h2>Pensée pour vous faciliter la vie</h2>
+          <p>Trois bonnes raisons d’adopter {{TITLE}}. Adaptez ces textes à votre application.</p>
+        </div>
+        <div class="features">
+          <article class="feature reveal">
+            <span class="feature-ic"><svg viewBox="0 0 24 24"><path d="M13 2 3 14h9l-1 8 10-12h-9z"/></svg></span>
+            <h3>Rapide et légère</h3>
+            <p>S’ouvre en un instant et fonctionne même avec une connexion lente.</p>
+          </article>
+          <article class="feature reveal">
+            <span class="feature-ic"><svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></span>
+            <h3>Sûre et privée</h3>
+            <p>Vos informations restent les vôtres. Aucune donnée n’est revendue.</p>
+          </article>
+          <article class="feature reveal">
+            <span class="feature-ic"><svg viewBox="0 0 24 24"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/></svg></span>
+            <h3>Simple à utiliser</h3>
+            <p>Une interface claire, pensée pour tout le monde, dès la première minute.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========== Captures d’écran ========== -->
+    <section id="captures" class="section soft">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <p class="kicker">Captures</p>
+          <h2>Découvrez l’application</h2>
+          <p>Ajoutez vos captures d’écran : envoyez vos images dans un dossier « images » de ce site.</p>
+        </div>
+        <div class="shots">
+          <!-- À MODIFIER : remplacez chaque <div class="shot-ph">…</div> par une image,
+               par ex. <img src="images/capture-1.png" alt="Écran d’accueil de l’application" loading="lazy"> -->
+          <figure class="shot reveal"><div class="shot-ph"><span>Capture 1</span></div><figcaption>Accueil</figcaption></figure>
+          <figure class="shot reveal"><div class="shot-ph alt"><span>Capture 2</span></div><figcaption>Suivi</figcaption></figure>
+          <figure class="shot reveal"><div class="shot-ph alt2"><span>Capture 3</span></div><figcaption>Réglages</figcaption></figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========== Appel à l’action ========== -->
+    <section id="telecharger" class="section">
+      <div class="wrap">
+        <div class="cta reveal">
+          <h2>Prêt à essayer {{TITLE}} ?</h2>
+          <p>Téléchargez l’application gratuitement et commencez en moins d’une minute.</p>
+          <!-- À MODIFIER : mêmes liens que plus haut -->
+          <div class="stores light">
+            <a class="store" href="#" data-store="android">
+              <svg class="store-ic" viewBox="0 0 24 24" aria-hidden="true">
+                <path fill="#00c3ff" d="M3.6 2.3 13.5 12l-9.9 9.7c-.4-.2-.6-.6-.6-1.1V3.4c0-.5.2-.9.6-1.1z"/>
+                <path fill="#00e676" d="M3.6 2.3 16.9 8.8 13.5 12z"/>
+                <path fill="#ff3d57" d="M3.6 21.7 13.5 12l3.4 3.2z"/>
+                <path fill="#ffd400" d="m16.9 8.8 3.4 1.9c.9.5.9 2.1 0 2.6l-3.4 1.9-3.4-3.2z"/>
+              </svg>
+              <span><small>Disponible sur</small><b>Google Play</b></span>
+            </a>
+            <a class="store" href="#" data-store="ios">
+              <svg class="store-ic" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12.15 6.9c-.95 0-2.42-1.08-3.96-1.04-2.04.03-3.91 1.18-4.96 3.01-2.12 3.68-.55 9.1 1.52 12.09 1.01 1.45 2.2 3.09 3.79 3.04 1.52-.07 2.09-.99 3.94-.99 1.83 0 2.35.99 3.96.95 1.64-.03 2.68-1.48 3.68-2.95 1.15-1.69 1.63-3.33 1.66-3.42-.04-.01-3.18-1.22-3.22-4.86-.03-3.04 2.48-4.49 2.6-4.56-1.43-2.09-3.63-2.32-4.39-2.38-2-.16-3.68 1.09-4.62 1.09zm3.38-3.07c.84-1.01 1.4-2.43 1.25-3.83-1.21.05-2.66.8-3.53 1.82-.78.9-1.46 2.34-1.27 3.71 1.34.1 2.71-.69 3.55-1.7z"/></svg>
+              <span><small>Télécharger dans l’</small><b>App Store</b></span>
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ========== Pied de page ========== -->
+  <footer class="footer">
+    <div class="wrap footer-inner">
+      <p>© {{YEAR}} {{AUTHOR}}</p>
+      <nav aria-label="Liens utiles">
+        <a href="confidentialite.html">Politique de confidentialité</a>
+        <!-- À MODIFIER : votre adresse e-mail de contact -->
+        <a href="mailto:contact@exemple.com">Contact</a>
+      </nav>
+    </div>
+  </footer>
+
+  <script src="script.js"></script>
+</body>
+</html>

@@ -12,7 +12,7 @@
  *
  * Toute colonne ajoutée ici est créée automatiquement sur une base existante.
  */
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 
 function schema_tables(): array {
     return [
@@ -30,6 +30,7 @@ function schema_tables(): array {
                 'invite_code_id' => '{REF} NULL',
                 'created_at'     => '{DT} NOT NULL DEFAULT {NOW}',
                 'last_login'     => '{DT} NULL',
+                'usage_mode'     => '{STR} NULL',                       // storage | sites | both (NULL = pas encore choisi)
             ],
             'unique'  => ['uq_users_username' => ['username'], 'uq_users_folder' => ['folder']],
             'index'   => ['idx_users_email' => ['email']],
@@ -60,6 +61,24 @@ function schema_tables(): array {
             'unique'  => ['uq_shares_token' => ['token']],
             'index'   => ['idx_shares_user_path' => ['user_id', 'path']],
             'fk'      => ['user_id' => 'users(id) ON DELETE CASCADE'],
+        ],
+        'sites' => [
+            'cols' => [
+                'id'          => '{ID}',
+                'user_id'     => '{REF} NOT NULL',
+                'slug'        => '{TOK} NOT NULL',                 // adresse : /site/SLUG/ ou SLUG.domaine
+                'title'       => '{STR} NOT NULL',
+                'path'        => '{PATH} NOT NULL',                // dossier du site dans l'espace du membre
+                'active'      => '{INT} NOT NULL DEFAULT 1',       // en ligne / hors ligne (choix du membre)
+                'blocked'     => '{INT} NOT NULL DEFAULT 0',       // suspendu par l'administration
+                'spa'         => '{INT} NOT NULL DEFAULT 0',       // application monopage : tout vers index.html
+                'visits'      => '{INT} NOT NULL DEFAULT 0',
+                'last_visit'  => '{DT} NULL',
+                'created_at'  => '{DT} NOT NULL DEFAULT {NOW}',
+            ],
+            'unique' => ['uq_sites_slug' => ['slug']],
+            'index'  => ['idx_sites_user_path' => ['user_id', 'path']],
+            'fk'     => ['user_id' => 'users(id) ON DELETE CASCADE'],
         ],
         'invite_codes' => [
             'cols' => [

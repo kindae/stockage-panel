@@ -32,10 +32,26 @@ foreach (['data_dir', 'storage_dir'] as $d) {
 require __DIR__ . '/db.php';
 require __DIR__ . '/helpers.php';
 
-// Domaine réservé aux contenus (lecture directe) : pas de session, uniquement les liens de partage.
-if (on_content_host()) {
-    $script = basename($_SERVER['SCRIPT_NAME'] ?? '');
-    if ($script !== 's.php' || (empty($_GET['raw']) && empty($_GET['dl']))) {
+require __DIR__ . '/auth.php';
+require __DIR__ . '/fs.php';
+require __DIR__ . '/shares.php';
+require __DIR__ . '/sites.php';
+require __DIR__ . '/layout.php';
+require __DIR__ . '/filemanager.php';
+
+$__script = basename($_SERVER['SCRIPT_NAME'] ?? '');
+if (defined('YABISO_PUBLIC')) {
+    // Sites hébergés (web.php) : aucune session, aucun accès au panneau.
+    $_SESSION = [];
+} elseif (sites_host_slug() !== null) {
+    // Un sous-domaine de site ne doit jamais afficher le panneau : on sert le site.
+    $_SESSION = [];
+    [$__slug, $__path, $__prefix] = site_parse_request();
+    site_handle((string)$__slug, $__path, $__prefix);
+    exit;
+} elseif (on_content_host()) {
+    // Domaine réservé aux contenus (lecture directe) : pas de session, uniquement les liens de partage.
+    if ($__script !== 's.php' || (empty($_GET['raw']) && empty($_GET['dl']))) {
         $main = (string)setting('main_host', '');
         if ($main !== '') {
             header('Location: https://' . $main . ($_SERVER['REQUEST_URI'] ?? '/'), true, 302);
@@ -53,13 +69,8 @@ if (on_content_host()) {
     session_name('YABISOSESS');
     session_set_cookie_params(['samesite' => 'Lax', 'path' => '/']);
     // Pas de session pour les lectures directes / téléchargements publics (plus rapide, pas de cookie).
-    if (!(basename($_SERVER['SCRIPT_NAME'] ?? '') === 's.php' && (!empty($_GET['raw']) || !empty($_GET['dl']) || !empty($_GET['zip'])))) {
+    if (!($__script === 's.php' && (!empty($_GET['raw']) || !empty($_GET['dl']) || !empty($_GET['zip'])))) {
         session_start();
     }
 }
 if (!isset($_SESSION)) $_SESSION = [];
-
-require __DIR__ . '/auth.php';
-require __DIR__ . '/fs.php';
-require __DIR__ . '/shares.php';
-require __DIR__ . '/layout.php';

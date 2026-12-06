@@ -1,6 +1,6 @@
 -- ============================================================
 -- Yabiso Cloud Stockage — schéma de la base de données (MySQL / MariaDB)
--- Version du schéma : 2
+-- Version du schéma : 3
 -- Fichier généré par bin/export-sql.php à partir de inc/schema.php
 -- ============================================================
 --
@@ -20,6 +20,7 @@ DROP TABLE IF EXISTS `logs`;
 DROP TABLE IF EXISTS `password_resets`;
 DROP TABLE IF EXISTS `trash`;
 DROP TABLE IF EXISTS `invite_codes`;
+DROP TABLE IF EXISTS `sites`;
 DROP TABLE IF EXISTS `shares`;
 DROP TABLE IF EXISTS `settings`;
 DROP TABLE IF EXISTS `users`;
@@ -37,6 +38,7 @@ CREATE TABLE `users` (
   `invite_code_id` INT UNSIGNED NULL,
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `last_login` DATETIME NULL,
+  `usage_mode` VARCHAR(255) NULL,
   CONSTRAINT `uq_users_username` UNIQUE (`username`),
   CONSTRAINT `uq_users_folder` UNIQUE (`folder`),
   KEY `idx_users_email` (`email`)
@@ -65,6 +67,23 @@ CREATE TABLE `shares` (
   CONSTRAINT `uq_shares_token` UNIQUE (`token`),
   KEY `idx_shares_user_path` (`user_id`, `path`),
   CONSTRAINT `fk_shares_user_id` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `sites` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  `user_id` INT UNSIGNED NOT NULL,
+  `slug` VARCHAR(191) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `title` VARCHAR(255) NOT NULL,
+  `path` VARCHAR(700) COLLATE utf8mb4_bin NOT NULL,
+  `active` INT NOT NULL DEFAULT 1,
+  `blocked` INT NOT NULL DEFAULT 0,
+  `spa` INT NOT NULL DEFAULT 0,
+  `visits` INT NOT NULL DEFAULT 0,
+  `last_visit` DATETIME NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT `uq_sites_slug` UNIQUE (`slug`),
+  KEY `idx_sites_user_path` (`user_id`, `path`),
+  CONSTRAINT `fk_sites_user_id` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE `invite_codes` (
@@ -122,13 +141,15 @@ CREATE TABLE `logs` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 INSERT INTO `settings` (`key`, `value`) VALUES
-  ('schema_version', '2'),
+  ('schema_version', '3'),
   ('default_quota', '209715200'),
   ('registration_open', '1'),
   ('rotate_code', '1'),
   ('pretty_urls', '1'),
   ('trash_enabled', '1'),
   ('trash_days', '30'),
-  ('trash_counts_quota', '1');
+  ('trash_counts_quota', '1'),
+  ('sites_enabled', '1'),
+  ('sites_max', '10');
 
 SET FOREIGN_KEY_CHECKS = 1;

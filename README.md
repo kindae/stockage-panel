@@ -1,17 +1,63 @@
 # Yabiso Cloud Stockage
 
-Espace de stockage privé pour créateurs d’applications mobiles, à installer sur
-**bd.yabiso.cloud**. PHP 8 avec **SQLite** (aucune configuration) ou **MySQL / MariaDB**
-(fichier `database/yabiso.sql` à importer dans phpMyAdmin).
+Espace privé pour **stocker vos fichiers** et **héberger vos sites web** (HTML, CSS, JavaScript),
+à installer sur **bd.yabiso.cloud**. PHP 8 avec **SQLite** (aucune configuration) ou
+**MySQL / MariaDB** (fichier `database/yabiso.sql` à importer dans phpMyAdmin).
+
+## Deux usages, au choix
+
+À la première connexion, chaque membre choisit comment il veut utiliser son espace
+(modifiable à tout moment dans **Mon compte**) :
+
+| Choix | Ce que le membre voit |
+|---|---|
+| **Héberger des sites** | « Mes sites » en premier : créer un site en 1 minute, l’adresse prête à partager. |
+| **Stocker des fichiers** | « Mes fichiers » : envoyer, ranger, partager par lien. |
+| **Les deux** | Tout, avec les sites et les fichiers côte à côte. |
+
+L’interface a été entièrement repensée : design clair et sombre (automatique ou au choix),
+navigation latérale simple, adaptée au téléphone, sans emoji ni dépendance externe
+(aucun CDN, aucun outil de compilation).
+
+## Hébergement de sites (HTML, CSS, JavaScript — jamais de PHP)
+
+- **Créer un site** en trois clics : un nom, une adresse (`mon-site`), un point de départ :
+  - un **modèle** prêt à modifier (« Vitrine » ou « Page vierge ») ;
+  - un **site vide** à remplir ;
+  - un **dossier existant** de « Mes fichiers » (menu ⋯ › *Publier comme site*).
+- Adresse du site : `https://bd.yabiso.cloud/site/mon-site/` — ou, si un domaine des sites
+  est configuré, `https://mon-site.votre-domaine/` (voir plus bas).
+- **Mettre à jour** : importer un **ZIP** (le dossier racine de l’archive est retiré
+  automatiquement), glisser-déposer des fichiers ou un dossier, ou modifier les pages
+  directement dans l’éditeur intégré (Ctrl+S). Les fichiers du même nom sont remplacés.
+- **Adresses propres** : `/contact` affiche `contact.html`, `/blog/` affiche `blog/index.html`.
+- **Page 404 personnalisée** : ajoutez un fichier `404.html` à la racine du site.
+- **Application monopage** (React, Vue, Svelte…) : option qui renvoie `index.html` pour toutes
+  les adresses inconnues.
+- **Mettre hors ligne / en ligne** en un clic, changer l’adresse, compteur de visites.
+- Cache navigateur avec revalidation (ETag) : les visiteurs voient toujours la dernière version.
+- **Sécurité** : le code serveur (`.php`, `.phtml`, `.cgi`, `.py`, `.sh`…) n’est **jamais
+  exécuté** ni servi (page 403 explicative) ; les fichiers cachés (`.env`, `.git`…) ne sont
+  jamais servis ; sur le domaine du panneau, les sites sont servis en **mode isolé**
+  (`CSP sandbox`) pour qu’ils ne puissent pas lire la session des membres.
+- L’administration fixe le nombre maximum de sites par membre, peut désactiver la
+  fonctionnalité et **bloquer** un site (contenu abusif).
 
 ## Fonctionnalités
 
 **Membres**
 - Inscription uniquement avec un **code d’inscription** fourni par l’administration.
 - Chaque membre a son **propre dossier** (au nom de son identifiant) et ne voit que lui.
-- Envoi de fichiers et de **dossiers entiers** (boutons ou glisser-déposer), barre de progression.
-- Créer des dossiers, **renommer**, **déplacer**, **supprimer** (un ou plusieurs éléments).
-- **Modifier en ligne** les fichiers texte (json, xml, yaml, txt, md, dart, kt, js…) — Ctrl+S pour enregistrer.
+- Envoi de fichiers et de **dossiers entiers** (boutons ou glisser-déposer n’importe où sur la
+  page), file d’envoi avec progression, nouvelle tentative et annulation. Si un fichier existe
+  déjà : **Remplacer** ou **Garder les deux**.
+- **Importer un ZIP** (extrait sur place) ou **Extraire ici** une archive déjà envoyée.
+- Créer des dossiers et des fichiers, **renommer** (F2), **déplacer** (glisser un élément sur un
+  dossier ou dans le fil d’Ariane), **copier**, **supprimer** (touche Suppr), sélection multiple
+  (Ctrl/Maj + clic, Ctrl+A), menu contextuel (clic droit).
+- **Aperçu** des images, vidéos, sons, PDF, SVG et fichiers texte, avec ← / → pour passer au
+  fichier suivant ; affichage en **liste** ou en **grille** avec vignettes.
+- **Modifier en ligne** les fichiers texte (html, css, js, json, xml, yaml, txt, md, dart, kt…) — Ctrl+S pour enregistrer.
 - **🔗 Lien** sur chaque fichier/dossier :
   - page de téléchargement : `https://bd.yabiso.cloud/s/JETON`
   - téléchargement direct : `https://bd.yabiso.cloud/s/JETON/dl`
@@ -94,14 +140,17 @@ l’administration.
   la racine web : copiez `config.sample.php` en `config.php` et changez `data_dir` / `storage_dir`.
 - Sur **Nginx** (pas de `.htaccess`), ajoutez :
   ```nginx
-  location ~ ^/(data|storage|inc|database|bin|docs)/ { deny all; }
+  location ~ ^/(data|storage|inc|database|bin|docs|templates)/ { deny all; }
+  location ~ ^/site/([a-z0-9-]+)/?$ { rewrite ^/site/([a-z0-9-]+)/?$ /web.php?n=$1 last; }
+  location ~ ^/site/([a-z0-9-]+)/(.+)$ { rewrite ^/site/([a-z0-9-]+)/(.+)$ /web.php?n=$1&p=$2 last; }
   location ~ ^/s/([A-Za-z0-9_-]+)/dl/?$ { rewrite ^/s/([^/]+)/dl/?$ /s.php?t=$1&dl=1 last; }
   location ~ ^/s/([A-Za-z0-9_-]+)/v(/.*)?$ { rewrite ^/s/([^/]+)/v(/.*)?$ /s.php?t=$1&raw=1 last; }
   location ~ ^/s/([A-Za-z0-9_-]+)/f/?$ { rewrite ^/s/([^/]+)/f/?$ /s.php?t=$1&raw=1 last; }
   location ~ ^/s/([A-Za-z0-9_-]+)/f/(.+)$ { rewrite ^/s/([^/]+)/f/(.+)$ /s.php?t=$1&p=$2&raw=1 last; }
   location ~ ^/s/([A-Za-z0-9_-]+)/?$ { rewrite ^/s/([^/]+)/?$ /s.php?t=$1 last; }
   ```
-  Sans réécriture d’URL, décochez « Liens courts » dans l’administration.
+  Sans réécriture d’URL, décochez « Liens courts » dans l’administration : les sites utilisent
+  alors `https://bd.yabiso.cloud/web.php/mon-site/`.
 - Mots de passe hachés (bcrypt), protection CSRF, limitation des tentatives de connexion,
   protection contre la traversée de chemins.
 
@@ -115,6 +164,20 @@ Pour des sites/WebView sans restriction, créez un **2ᵉ sous-domaine** (ex. `f
 dont la racine est **le même dossier** que `bd.yabiso.cloud`, activez le SSL, puis indiquez-le
 dans Administration › Paramètres › « Domaine des contenus ». Les liens de lecture utiliseront ce
 domaine (sans session, sans accès au panneau) et le HTML y sera servi normalement.
+
+### Sites en sous-domaines (facultatif)
+Par défaut, les sites sont servis sur `https://bd.yabiso.cloud/site/mon-site/`. Pour des adresses
+du type `https://mon-site.yabiso.site/` :
+
+1. Faites pointer un **domaine générique** vers l’hébergement (enregistrement DNS
+   `*.yabiso.site` → l’adresse IP du serveur).
+2. Dans cPanel › **Sous-domaines**, créez le sous-domaine `*` de ce domaine avec pour racine le
+   dossier **`sites-host/`** de ce dépôt (ex. `public_html/bd/sites-host`). Activez le SSL
+   (certificat générique, ou AutoSSL si l’hébergeur le permet).
+3. Dans Administration › Paramètres, indiquez `yabiso.site` dans **Domaine des sites**.
+
+Sur ce domaine, les sites ne partagent aucun cookie avec le panneau : ils sont servis sans
+restriction (cookies, `localStorage`, formulaires) et en toute sécurité.
 
 ### Sauvegarde
 Sauvegardez les dossiers `data/` et `storage/` (la corbeille est dans `storage/.trash/`),
