@@ -16,11 +16,25 @@ if (!empty($_REQUEST['as']) && (int)$_REQUEST['as'] !== (int)$me['id']) {
     if ($owner['role'] === 'admin' && !is_admin($me)) json_out(['ok' => false, 'error' => 'Accès refusé.'], 403);
 }
 $root = user_root($owner);
-$action = $_REQUEST['action'] ?? '';
+$action = (string)($_REQUEST['action'] ?? '');
+// Contenu d'un site suspendu : son propriétaire ne peut ni le renommer, ni le déplacer, ni le copier,
+// ni le supprimer (sinon il pourrait le republier ailleurs). Le personnel (?as=) garde la main.
+$guardBlocked = (int)$owner['id'] === (int)$me['id'];
+$checkBlocked = function (string $rel, string $done) use ($owner, $guardBlocked): void {
+    if (!$guardBlocked) return;
+    if ($b = site_blocked_overlap((int)$owner['id'], $rel)) throw new RuntimeException(site_blocked_error($b, $rel, $done));
+};
+
+// Seules les lectures acceptent GET ; toute action qui modifie quelque chose exige POST + jeton CSRF.
+if (!in_array($action, ['list', 'read', 'search', 'usage', 'tree', 'site_check_slug'], true)) {
+    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
+        header('Allow: POST');
+        json_out(['ok' => false, 'error' => 'Méthode non autorisée.'], 405);
+    }
+    check_csrf();
+}
 
 try {
-    if ($_SERVER['REQUEST_METHOD'] !== 'GET') check_csrf();
-
     switch ($action) {
     case 'list': {
         $rel = clean_rel($_GET['path'] ?? '');
@@ -91,6 +105,7 @@ try {
         if (!valid_name($new)) throw new RuntimeException('Nouveau nom invalide.');
         $abs = abs_path($root, $rel);
         if (!file_exists($abs)) throw new RuntimeException('Élément introuvable.');
+        $checkBlocked($rel, 'renommé');
         $parent = dirname($rel) === '.' ? '' : dirname($rel);
         $newRel = ltrim($parent . '/' . $new, '/');
         $newAbs = abs_path($root, $newRel);
@@ -108,6 +123,11 @@ try {
         $dest = clean_rel($_POST['dest'] ?? '');
         $destAbs = abs_path($root, $dest);
         if (!is_dir($destAbs)) throw new RuntimeException('Dossier de destination introuvable.');
+        // Contenu d'un site suspendu : rien n'en sort, rien n'y entre (vérifié avant tout déplacement).
+        if ($guardBlocked && ($b = site_blocked_containing((int)$owner['id'], $dest))) {
+            throw new RuntimeException('Site suspendu par l’administration : « ' . $b['title'] . ' ». Vous ne pouvez rien déplacer dans son dossier. Contactez l’administrateur.');
+        }
+        foreach ($paths as $p) { $r = clean_rel($p); if ($r !== '') $checkBlocked($r, 'déplacé'); }
         foreach ($paths as $p) {
             $rel = clean_rel($p);
             if ($rel === '') continue;
@@ -126,6 +146,7 @@ try {
 
     case 'delete': {
         $paths = (array)($_POST['paths'] ?? []);
+        foreach ($paths as $p) { $r = clean_rel($p); if ($r !== '') $checkBlocked($r, 'supprimé'); }
         foreach ($paths as $p) {
             $rel = clean_rel($p);
             if ($rel === '') throw new RuntimeException('Impossible de supprimer votre dossier racine.');
@@ -160,7 +181,8 @@ try {
         if (user_usage($owner) - $old + strlen($content) > user_quota($owner)) throw new RuntimeException('Espace insuffisant.');
         if (!is_file($abs) && ($_POST['create'] ?? '') !== '1') throw new RuntimeException('Fichier introuvable.');
         if (!is_file($abs) && file_exists($abs)) throw new RuntimeException('Un élément porte déjà ce nom.');
-        file_put_contents($abs, $content, LOCK_EX);
+        if (!is_file($abs) && !is_dir(dirname($abs))) throw new RuntimeException('Nom de fichier invalide : le dossier « ' . basename(dirname($abs)) . ' » n’existe pas.');
+        if (file_put_contents($abs, $content, LOCK_EX) === false) throw new RuntimeException('Impossible d’enregistrer le fichier.');
         log_action('edit', $owner['folder'] . '/' . $rel);
         json_out(['ok' => true]);
     }
@@ -222,6 +244,7 @@ try {
             if ($rel === '') throw new RuntimeException('Impossible de copier le dossier racine.');
             $abs = abs_path($root, $rel);
             if (!file_exists($abs)) throw new RuntimeException('Élément introuvable : ' . $rel);
+            $checkBlocked($rel, 'copié');
             if (is_dir($abs) && ($dest === $rel || strpos($dest . '/', $rel . '/') === 0)) throw new RuntimeException('Impossible de copier un dossier dans lui-même.');
             $need += dir_size($abs); $srcs[] = [$rel, $abs];
         }
@@ -265,8 +288,14 @@ try {
             $dest = ltrim($parent . '/' . unique_name(abs_path($root, $parent), $base), '/');
         }
         @set_time_limit(0);
-        $r = zip_extract($owner, $abs, $dest, !empty($_POST['strip']));
-        if (!empty($_POST['delete'])) @unlink($abs);
+        // « delete » : archive tout juste envoyée pour être importée. Elle ne compte pas dans le quota
+        // (elle va disparaître) et elle est retirée même si l'extraction échoue (sinon elle resterait publiée).
+        $del = !empty($_POST['delete']);
+        try {
+            $r = zip_extract($owner, $abs, $dest, !empty($_POST['strip']), $del ? (int)filesize($abs) : 0);
+        } finally {
+            if ($del) @unlink($abs);
+        }
         log_action('unzip', $owner['folder'] . '/' . $rel . ' → /' . $dest . ' (' . $r['files'] . ' fichiers)');
         json_out(['ok' => true, 'dest' => $dest] + $r);
     }

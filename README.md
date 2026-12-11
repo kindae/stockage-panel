@@ -29,7 +29,9 @@ navigation latérale simple, adaptée au téléphone, sans emoji ni dépendance 
   est configuré, `https://mon-site.votre-domaine/` (voir plus bas).
 - **Mettre à jour** : importer un **ZIP** (le dossier racine de l’archive est retiré
   automatiquement), glisser-déposer des fichiers ou un dossier, ou modifier les pages
-  directement dans l’éditeur intégré (Ctrl+S). Les fichiers du même nom sont remplacés.
+  directement dans l’éditeur intégré (Ctrl+S). Les fichiers du même nom sont remplacés, les
+  autres sont conservés ; à l’import d’un ZIP à la racine d’un site, vous pouvez aussi choisir
+  de remplacer tout le site.
 - **Adresses propres** : `/contact` affiche `contact.html`, `/blog/` affiche `blog/index.html`.
 - **Page 404 personnalisée** : ajoutez un fichier `404.html` à la racine du site.
 - **Application monopage** (React, Vue, Svelte…) : option qui renvoie `index.html` pour toutes
@@ -38,10 +40,14 @@ navigation latérale simple, adaptée au téléphone, sans emoji ni dépendance 
 - Cache navigateur avec revalidation (ETag) : les visiteurs voient toujours la dernière version.
 - **Sécurité** : le code serveur (`.php`, `.phtml`, `.cgi`, `.py`, `.sh`…) n’est **jamais
   exécuté** ni servi (page 403 explicative) ; les fichiers cachés (`.env`, `.git`…) ne sont
-  jamais servis ; sur le domaine du panneau, les sites sont servis en **mode isolé**
-  (`CSP sandbox`) pour qu’ils ne puissent pas lire la session des membres.
+  jamais servis ; sauf sur un « domaine des sites » (une adresse par site, voir plus bas),
+  les sites sont servis en **mode isolé** (`CSP sandbox`) : ils ne peuvent ni lire la session
+  des membres, ni lire ou modifier les données des autres sites (cookies, `localStorage`,
+  service workers désactivés).
 - L’administration fixe le nombre maximum de sites par membre, peut désactiver la
-  fonctionnalité et **bloquer** un site (contenu abusif).
+  fonctionnalité et **suspendre** un site (contenu abusif). Le propriétaire d’un site suspendu
+  ne peut plus le modifier, le supprimer ni le republier, ni déplacer, copier ou supprimer ses
+  fichiers : seule l’administration peut le rétablir ou le supprimer.
 
 ## Fonctionnalités
 
@@ -160,10 +166,17 @@ voler la session d’un administrateur. Par défaut, le HTML/SVG est donc servi 
 (`CSP sandbox`) : les scripts, formulaires et CDN fonctionnent, mais pas les cookies ni le
 `localStorage`.
 
-Pour des sites/WebView sans restriction, créez un **2ᵉ sous-domaine** (ex. `files.yabiso.cloud`)
-dont la racine est **le même dossier** que `bd.yabiso.cloud`, activez le SSL, puis indiquez-le
-dans Administration › Paramètres › « Domaine des contenus ». Les liens de lecture utiliseront ce
-domaine (sans session, sans accès au panneau) et le HTML y sera servi normalement.
+Vous pouvez créer un **2ᵉ sous-domaine** (ex. `files.yabiso.cloud`) dont la racine est **le même
+dossier** que `bd.yabiso.cloud`, activer le SSL, puis l’indiquer dans Administration › Paramètres ›
+« Domaine des contenus ». Les liens de lecture et les sites utiliseront ce domaine (sans session,
+sans accès au panneau) : les pages HTML partagées par lien y sont servies sans mode isolé (utile
+pour une WebView). Attention : tous les membres partagent ce domaine, donc une même origine.
+Les **sites** y restent en mode isolé, aucun service worker n’y est accepté, et une page partagée
+ne doit pas y conserver de données sensibles (cookies, `localStorage`) : une autre page du même
+domaine pourrait les lire.
+
+**Seul le « domaine des sites »** (une adresse par site, section suivante) permet aux sites
+d’utiliser cookies, `localStorage` et service workers en toute sécurité.
 
 ### Sites en sous-domaines (facultatif)
 Par défaut, les sites sont servis sur `https://bd.yabiso.cloud/site/mon-site/`. Pour des adresses
@@ -176,8 +189,10 @@ du type `https://mon-site.yabiso.site/` :
    (certificat générique, ou AutoSSL si l’hébergeur le permet).
 3. Dans Administration › Paramètres, indiquez `yabiso.site` dans **Domaine des sites**.
 
-Sur ce domaine, les sites ne partagent aucun cookie avec le panneau : ils sont servis sans
-restriction (cookies, `localStorage`, formulaires) et en toute sécurité.
+Sur ce domaine, chaque site a sa propre origine : il ne partage rien avec le panneau ni avec
+les autres sites. Les sites y sont donc servis sans restriction (cookies, `localStorage`,
+service workers, formulaires) et en toute sécurité. C’est la seule configuration qui le permet :
+sur le domaine du panneau ou le domaine des contenus, les sites restent en mode isolé.
 
 ### Sauvegarde
 Sauvegardez les dossiers `data/` et `storage/` (la corbeille est dans `storage/.trash/`),

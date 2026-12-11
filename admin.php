@@ -119,6 +119,10 @@ function admin_log_row(array $l, bool $relative): string {
     $name = $l['username'] !== null ? ($l['display_name'] ?: $l['username'])
         : ($l['user_id'] !== null ? 'Compte supprimé' : (in_array($l['action'], ['login_fail', 'share_pw_fail', 'reset_request'], true) ? 'Visiteur' : 'Système'));
     $detail = trim((string)$l['detail']);
+    // Choix de l'usage : valeur interne (sites, storage, both) → libellé français
+    if (in_array($l['action'], ['usage_mode', 'usage'], true)) {
+        $detail = ['sites' => 'Héberger des sites', 'storage' => 'Stocker des fichiers', 'both' => 'Les deux'][$detail] ?? $detail;
+    }
     $title = fmt_dt($l['created_at'], 'd/m/Y à H:i') . ($l['ip'] ? ' · IP ' . $l['ip'] : '');
     $search = mb_strtolower($name . ' ' . ($l['username'] ?? '') . ' ' . $label . ' ' . $l['action'] . ' ' . $detail);
     return '<li class="adm-log" data-search="' . e($search) . '">' . $who
@@ -215,7 +219,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($raw !== '' && $q === null) throw new RuntimeException('Quota invalide (ex. 200, 500M, 2G ou vide = défaut).');
             db()->prepare('UPDATE users SET quota_bytes = ? WHERE id = ?')->execute([$q, $u['id']]);
             log_action('quota', $u['username'] . ' : ' . ($q === null ? 'défaut' : human_size($q)));
-            flash('Quota de ' . $u['username'] . ' : ' . ($q === null ? 'par défaut (' . human_size(default_quota()) . ')' : human_size($q)) . '.');
+            flash('Quota ' . de_nom($u['username']) . ' : ' . ($q === null ? 'par défaut (' . human_size(default_quota()) . ')' : human_size($q)) . '.');
             break;
         }
 
@@ -235,7 +239,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!$u || $u['id'] == $me['id'] || !in_array($role, ['user', 'moderator', 'admin'], true)) throw new RuntimeException('Action non autorisée.');
             db()->prepare('UPDATE users SET role = ? WHERE id = ?')->execute([$role, $u['id']]);
             log_action('role', $u['username'] . ' → ' . $role);
-            flash('Rôle de ' . $u['username'] . ' : ' . ['user' => 'membre', 'moderator' => 'modérateur', 'admin' => 'administrateur'][$role] . '.');
+            flash('Rôle ' . de_nom($u['username']) . ' : ' . ['user' => 'membre', 'moderator' => 'modérateur', 'admin' => 'administrateur'][$role] . '.');
             break;
         }
 
@@ -246,7 +250,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (strlen($pw) < 8) throw new RuntimeException('Mot de passe : 8 caractères minimum.');
             db()->prepare('UPDATE users SET password_hash = ? WHERE id = ?')->execute([password_hash($pw, PASSWORD_DEFAULT), $u['id']]);
             log_action('password_reset', $u['username']);
-            flash('Mot de passe de ' . $u['username'] . ' réinitialisé.');
+            flash('Mot de passe ' . de_nom($u['username']) . ' réinitialisé.');
             break;
         }
 
@@ -326,10 +330,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!$owner || !can_manage($me, $owner)) throw new RuntimeException('Action non autorisée.');
             if ($do === 'site_delete') {
                 $trash = trash_enabled();
-                site_delete($site, true, (int)$me['id']);
+                $nested = sites_nested($site);
+                // Les sites publiés dans son dossier ne sont supprimés que s'ils figuraient dans la confirmation.
+                site_delete($site, true, (int)$me['id'], explode(',', (string)($_POST['nested_ok'] ?? '')));
                 flash('Site « ' . $site['title'] . ' » supprimé. ' . ($trash
-                    ? 'Ses fichiers sont dans la corbeille de ' . $owner['username'] . '.'
-                    : 'Ses fichiers ont été supprimés.'));
+                    ? 'Ses fichiers sont dans la corbeille ' . de_nom($owner['username']) . '.'
+                    : 'Ses fichiers ont été supprimés.')
+                    . ($nested ? ' ' . (count($nested) > 1 ? 'Sites publiés dans son dossier, supprimés aussi : ' : 'Site publié dans son dossier, supprimé aussi : ') . sites_list_label($nested) . '.' : ''));
             } else {
                 $block = isset($_POST['block']) ? $_POST['block'] === '1' : !$site['blocked'];
                 site_set_blocked((int)$site['id'], $block);
@@ -597,7 +604,7 @@ page_header('Administration', 'admin', ['css' => ['admin.css'], 'js' => ['admin.
             <td>
               <?php if ($isAdmin && !$self): ?>
                 <form method="post" class="inline"><?= csrf_field() ?><input type="hidden" name="do" value="role"><input type="hidden" name="id" value="<?= $uid ?>"><input type="hidden" name="tab" value="members">
-                  <select name="role" class="adm-select" data-autosubmit aria-label="Rôle de <?= e($u['username']) ?>">
+                  <select name="role" class="adm-select" data-autosubmit aria-label="Rôle <?= e(de_nom($u['username'])) ?>">
                     <?php foreach ($roles as $k => $v): ?><option value="<?= e($k) ?>" <?= $u['role'] === $k ? 'selected' : '' ?>><?= e($v) ?></option><?php endforeach; ?>
                   </select>
                   <noscript><button class="btn sm">OK</button></noscript>
@@ -605,19 +612,19 @@ page_header('Administration', 'admin', ['css' => ['admin.css'], 'js' => ['admin.
               <?php else: ?><span class="role <?= e($u['role']) ?>"><?= e($roles[$u['role']] ?? $u['role']) ?></span><?php endif; ?>
             </td>
             <td><?= admin_usage_badge($u['usage_mode']) ?></td>
-            <td class="num"><?php if ($nSites): ?><a href="#sites" class="adm-count" data-sites-of="<?= e($u['username']) ?>" title="Voir les sites de <?= e($u['username']) ?>"><?= $nSites ?></a><?php else: ?><span class="muted">0</span><?php endif; ?></td>
+            <td class="num"><?php if ($nSites): ?><a href="#sites" class="adm-count" data-sites-of="<?= e($u['username']) ?>" title="Voir les sites <?= e(de_nom($u['username'])) ?>"><?= $nSites ?></a><?php else: ?><span class="muted">0</span><?php endif; ?></td>
             <td class="adm-usage"><?= quota_bar($u['used'], $u['quota']) ?></td>
             <td>
               <?php if ($manage): ?>
               <form method="post" class="adm-quota"><?= csrf_field() ?><input type="hidden" name="do" value="quota"><input type="hidden" name="id" value="<?= $uid ?>"><input type="hidden" name="tab" value="members">
                 <input name="quota" value="<?= $u['quota_bytes'] !== null ? e(round($u['quota_bytes'] / 1048576)) : '' ?>" placeholder="Défaut" data-autosubmit inputmode="decimal"
-                  aria-label="Quota de <?= e($u['username']) ?> en Mo (vide = quota par défaut)" title="En Mo, ou 500M, 2G. Vide = quota par défaut (<?= e(human_size(default_quota())) ?>). Enregistré dès que vous validez.">
+                  aria-label="Quota <?= e(de_nom($u['username'])) ?> en Mo (vide = quota par défaut)" title="En Mo, ou 500M, 2G. Vide = quota par défaut (<?= e(human_size(default_quota())) ?>). Enregistré dès que vous validez.">
               </form>
               <?php else: ?><span class="small"><?= e(human_size($u['quota'])) ?></span><?php endif; ?>
             </td>
             <td class="acts">
               <?php if ($manage || $self): ?>
-                <a class="btn sm" href="<?= e(url('files.php' . ($self ? '' : '?as=' . $uid))) ?>" title="Fichiers de <?= e($u['username']) ?>"><?= icon('folder') ?><span>Fichiers</span></a>
+                <a class="btn sm" href="<?= e(url('files.php' . ($self ? '' : '?as=' . $uid))) ?>" title="Fichiers <?= e(de_nom($u['username'])) ?>"><?= icon('folder') ?><span>Fichiers</span></a>
               <?php endif; ?>
               <?php if ($manage || $self): ?>
                 <details class="dropdown adm-more">
@@ -628,7 +635,7 @@ page_header('Administration', 'admin', ['css' => ['admin.css'], 'js' => ['admin.
                       <?php if ($manage && !$self): ?>
                       <form method="post"><?= csrf_field() ?><input type="hidden" name="do" value="toggle"><input type="hidden" name="id" value="<?= $uid ?>"><input type="hidden" name="tab" value="members">
                         <?php if ($u['active']): ?>
-                          <button data-confirm-title="Suspendre ce compte ?" data-confirm="Suspendre le compte de <?= e($u['display_name']) ?> ? Il ne pourra plus se connecter et ses sites ne seront plus accessibles." data-confirm-ok="Suspendre"><?= icon('pause') ?><span>Suspendre le compte</span></button>
+                          <button data-confirm-title="Suspendre ce compte ?" data-confirm="Suspendre le compte <?= e(de_nom($u['display_name'])) ?> ? Il ne pourra plus se connecter et ses sites ne seront plus accessibles." data-confirm-ok="Suspendre"><?= icon('pause') ?><span>Suspendre le compte</span></button>
                         <?php else: ?>
                           <button><?= icon('play') ?><span>Réactiver le compte</span></button>
                         <?php endif; ?>
@@ -732,9 +739,13 @@ page_header('Administration', 'admin', ['css' => ['admin.css'], 'js' => ['admin.
                   <button class="btn sm icon" title="Suspendre le site" aria-label="Suspendre le site <?= e($s['title']) ?>" data-confirm-title="Suspendre ce site ?" data-confirm="Suspendre le site « <?= e($s['title']) ?> » ? Il ne sera plus accessible au public et son propriétaire ne pourra pas le remettre en ligne." data-confirm-ok="Suspendre"><?= icon('pause') ?></button>
                 <?php endif; ?>
               </form>
+              <?php // Sites du même membre publiés dans un sous-dossier : supprimés avec ses fichiers, donc listés dans la confirmation.
+                $nested = array_values(array_filter($sites, fn($o) => (int)$o['user_id'] === (int)$s['user_id'] && (int)$o['id'] !== (int)$s['id']
+                    && ($o['path'] === $s['path'] || strpos($o['path'], $s['path'] . '/') === 0))); ?>
               <form method="post" class="inline"><?= csrf_field() ?><input type="hidden" name="do" value="site_delete"><input type="hidden" name="id" value="<?= (int)$s['id'] ?>"><input type="hidden" name="tab" value="sites">
+                <input type="hidden" name="nested_ok" value="<?= e(implode(',', array_map(fn($o) => (int)$o['id'], $nested))) ?>">
                 <button class="btn sm icon danger" aria-label="Supprimer le site <?= e($s['title']) ?>" title="Supprimer" data-confirm-title="Supprimer ce site ?"
-                  data-confirm="Supprimer le site « <?= e($s['title']) ?> » ? <?= trash_enabled() ? 'Ses fichiers iront dans la corbeille de ' . e($s['username']) . '.' : 'Ses fichiers seront supprimés définitivement.' ?>"><?= icon('trash') ?></button>
+                  data-confirm="Supprimer le site « <?= e($s['title']) ?> » ? <?= trash_enabled() ? 'Ses fichiers iront dans la corbeille ' . e(de_nom($s['username'])) . '.' : 'Ses fichiers seront supprimés définitivement.' ?><?= $nested ? ' ' . e((count($nested) > 1 ? 'Attention : les sites publiés dans son dossier seront aussi supprimés : ' : 'Attention : le site publié dans son dossier sera aussi supprimé : ') . sites_list_label($nested) . '.') : '' ?>"><?= icon('trash') ?></button>
               </form>
               <?php endif; ?>
             </td>
@@ -791,7 +802,7 @@ page_header('Administration', 'admin', ['css' => ['admin.css'], 'js' => ['admin.
           <p>Utilisez de préférence un domaine <strong>différent de celui du panneau</strong> (par exemple <span class="mono">yabiso.site</span> pour un panneau sur <span class="mono">yabiso.cloud</span>) : les sites des membres restent ainsi totalement séparés des comptes.</p>
         </details>
         <?php if (site_sandboxed()): ?>
-          <p class="adm-note"><?= icon('shield') ?><span>Sans domaine des sites ni domaine des contenus, les sites s’affichent en <strong>mode isolé</strong> : leurs scripts fonctionnent, mais sans cookies ni stockage local.</span></p>
+          <p class="adm-note"><?= icon('shield') ?><span>Sans domaine des sites, les sites s’affichent en <strong>mode isolé</strong> : leurs scripts fonctionnent, mais sans cookies, stockage local (<code>localStorage</code>) ni service worker. Seul un domaine des sites, qui donne à chaque site sa propre adresse, les permet en toute sécurité.</span></p>
         <?php endif; ?>
       </fieldset>
 
@@ -801,8 +812,8 @@ page_header('Administration', 'admin', ['css' => ['admin.css'], 'js' => ['admin.
           <span class="switch-text">Liens courts<small>Adresses du type <span class="mono"><?= e(url('s/…')) ?></span> et <span class="mono">…/site/mon-site/</span>. Nécessite la réécriture d’URL (.htaccess).</small></span></label>
         <label><span>Domaine des contenus <span class="adm-opt">facultatif</span></span>
           <input name="content_host" value="<?= e(content_host()) ?>" placeholder="ex. files.yabiso.cloud" autocomplete="off" spellcheck="false"<?= $ro ?>>
-          <small>Un second sous-domaine qui pointe vers <strong>le même dossier</strong> que ce panneau. Les liens de lecture directe et les sites l’utilisent : les pages HTML y fonctionnent sans restriction.
-          Laissez vide : elles s’affichent en mode isolé pour protéger les comptes.</small>
+          <small>Un second sous-domaine qui pointe vers <strong>le même dossier</strong> que ce panneau. Les liens de lecture directe et les sites l’utilisent : ainsi, leurs pages n’ont jamais accès aux comptes du panneau.
+          Tous les membres partagent ce domaine : les sites y restent en mode isolé (sans cookies, stockage local ni service worker). Pour les permettre, configurez plutôt un <strong>domaine des sites</strong> ci-dessus.</small>
         </label>
       </fieldset>
 

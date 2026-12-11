@@ -159,6 +159,9 @@ function send_file(string $path, $mode, ?string $name = null): void {
     header('X-Content-Type-Options: nosniff');
 
     if ($mode === 'raw') {
+        // Jamais de service worker depuis une lecture directe : l'adresse est partagée par tous les liens
+        // (et tous les sites) du domaine, un service worker pourrait les intercepter.
+        if (service_worker_refused()) { http_response_code(404); exit('Fichier introuvable.'); }
         $inline = raw_viewable($mime);
         $ctype = $mime . (preg_match('#^text/|json|xml|javascript#', $mime) ? '; charset=utf-8' : '');
         header('Access-Control-Allow-Origin: *');
@@ -380,10 +383,12 @@ function search_files(string $root, string $q, int $limit = 200): array {
  * - noms invalides, fichiers .htaccess, __MACOSX… ignorés ;
  * - $strip : retire le dossier racine unique (« mon-site/index.html » → « index.html ») ;
  * - les fichiers existants sont remplacés (mise à jour d'un site) ;
- * - quota vérifié avant, taille réelle contrôlée pendant l'extraction (archives piégées).
+ * - quota vérifié avant, taille réelle contrôlée pendant l'extraction (archives piégées) ;
+ * - $ignoreBytes : octets à ne pas compter dans l'espace utilisé (l'archive elle-même, quand elle
+ *   vient d'être envoyée dans l'espace et sera supprimée après l'extraction).
  * Retourne ['files' => n, 'dirs' => n, 'bytes' => n, 'skipped' => [noms…]].
  */
-function zip_extract(array $owner, string $zipAbs, string $destRel, bool $strip = true): array {
+function zip_extract(array $owner, string $zipAbs, string $destRel, bool $strip = true, int $ignoreBytes = 0): array {
     if (!class_exists('ZipArchive')) throw new RuntimeException('L’extraction des fichiers ZIP n’est pas disponible sur ce serveur (extension « zip » de PHP).');
     $zip = new ZipArchive();
     if ($zip->open($zipAbs) !== true) throw new RuntimeException('Archive ZIP illisible ou endommagée.');
@@ -420,35 +425,53 @@ function zip_extract(array $owner, string $zipAbs, string $destRel, bool $strip 
         $destRel = clean_rel($destRel);
         $destAbs = abs_path($root, $destRel);
         if (file_exists($destAbs) && !is_dir($destAbs)) throw new RuntimeException('La destination n’est pas un dossier.');
-        // Quota : taille décompressée annoncée, moins les fichiers remplacés
-        $need = 0;
+        // Une seule écriture par fichier cible : si l'archive contient plusieurs entrées du même nom,
+        // seule la dernière compte (c'est elle qui resterait sur le disque).
+        $dirEntries = []; $fileEntries = [];
         foreach ($entries as $e) {
-            if ($e['dir']) continue;
-            $t = $destAbs . '/' . implode('/', $e['parts']);
-            $need += $e['size'] - (is_file($t) ? (int)filesize($t) : 0);
+            if ($e['dir']) $dirEntries[] = $e; else $fileEntries[implode('/', $e['parts'])] = $e;
         }
-        $free = user_quota($owner) - user_usage($owner);
+        // Quota : taille décompressée annoncée, moins les fichiers remplacés (chaque cible comptée une fois).
+        $need = 0; $delta = [];
+        foreach ($fileEntries as $rel => $e) {
+            $t = $destAbs . '/' . $rel;
+            $delta[$rel] = $e['size'] - (is_file($t) ? (int)filesize($t) : 0);
+            $need += $delta[$rel];
+        }
+        $free = user_quota($owner) - (user_usage($owner) - max(0, $ignoreBytes));
         if ($need > $free) {
-            throw new RuntimeException('Espace insuffisant : l’archive décompressée fait ' . human_size($need) . ', il reste ' . human_size(max(0, $free)) . '.');
+            throw new RuntimeException('Espace insuffisant : l’archive décompressée fait ' . human_size(max(0, $need)) . ', il reste ' . human_size(max(0, $free)) . '.');
         }
         if (!is_dir($destAbs)) mkdir($destAbs, 0750, true);
         $files = 0; $dirs = 0; $bytes = 0;
-        foreach ($entries as $e) {
+        foreach ($dirEntries as $e) {
             $rel = implode('/', $e['parts']);
             $target = $destAbs . '/' . $rel;
-            if ($e['dir']) {
-                if (is_dir($target)) continue;
-                if (file_exists($target)) { $skipped[] = $rel; continue; }
-                mkdir($target, 0750, true); $dirs++;
-                continue;
-            }
+            if (is_dir($target)) continue;
+            if (file_exists($target)) { $skipped[] = $rel; continue; }
+            abs_path($root, ltrim($destRel . '/' . $rel, '/')); // aucun lien symbolique ne doit faire sortir de l'espace
+            mkdir($target, 0750, true); $dirs++;
+        }
+        // Les fichiers qui libèrent de la place (remplacés par plus petit) d'abord, puis contrôle
+        // du quota pendant l'écriture : l'espace ajouté (écrit moins remplacé) ne dépasse jamais $free.
+        asort($delta);
+        $grown = 0;
+        foreach (array_keys($delta) as $rel) {
+            $rel = (string)$rel;
+            $e = $fileEntries[$rel];
+            $target = $destAbs . '/' . $rel;
             $parent = dirname($target);
             if (!is_dir($parent)) {
                 if (file_exists($parent)) { $skipped[] = $rel; continue; }
+                abs_path($root, ltrim($destRel . '/' . dirname($rel), '/'));
                 mkdir($parent, 0750, true);
             }
             if (is_dir($target)) { $skipped[] = $rel; continue; }
             abs_path($root, ltrim($destRel . '/' . $rel, '/')); // aucun lien symbolique ne doit faire sortir de l'espace
+            $replaced = is_file($target) ? (int)filesize($target) : 0;
+            if ($grown + $e['size'] - $replaced > $free) {
+                throw new RuntimeException('Espace insuffisant : l’extraction a été arrêtée, votre espace est plein.');
+            }
             $in = method_exists($zip, 'getStreamIndex') ? $zip->getStreamIndex($e['i']) : $zip->getStream((string)$zip->getNameIndex($e['i']));
             if (!$in) { $skipped[] = $rel; continue; }
             $tmp = $parent . '/.yzip-' . bin2hex(random_bytes(6));
@@ -460,6 +483,7 @@ function zip_extract(array $owner, string $zipAbs, string $destRel, bool $strip 
                 throw new RuntimeException('Archive invalide : la taille réelle de « ' . $rel . ' » ne correspond pas à celle annoncée.');
             }
             if (!rename($tmp, $target)) { @unlink($tmp); $skipped[] = $rel; continue; }
+            $grown += $copied - $replaced;
             @chmod($target, 0640);
             $files++; $bytes += $copied;
         }

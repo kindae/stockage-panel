@@ -180,7 +180,7 @@ page_header($name, '', ['layout' => 'public', 'css' => ['pages.css']]);
     </div>
     <?php if ($viewable): ?>
     <div class="sp-link">
-      <div class="sp-link-label"><?= icon('eye') ?><span>Lien de lecture directe</span></div>
+      <div class="sp-link-label"><?= icon('eye') ?><span>Lien d’affichage direct</span></div>
       <small>Affiche le fichier dans un navigateur, une WebView ou une application.</small>
       <?= copy_field($view) ?>
     </div>
@@ -242,7 +242,7 @@ page_header($name, '', ['layout' => 'public', 'css' => ['pages.css']]);
         <td class="acts">
           <?php if (!$it['dir']): $v = sub_link($share, $token, $p, 'raw'); ?>
             <?php if (raw_viewable(mime_of($abs . '/' . $it['name']))): ?><a class="btn sm icon ghost" href="<?= e($v) ?>" target="_blank" rel="noopener" title="Afficher" aria-label="Afficher <?= e($it['name']) ?>"><?= icon('eye') ?></a><?php endif; ?>
-            <button type="button" class="btn sm icon ghost hide-xs" data-copy="<?= e($v) ?>" data-copy-msg="Lien de lecture directe copié" title="Copier le lien de lecture directe" aria-label="Copier le lien de <?= e($it['name']) ?>"><?= icon('link') ?></button>
+            <button type="button" class="btn sm icon ghost hide-xs" data-copy="<?= e($v) ?>" data-copy-msg="Lien d’affichage direct copié" title="Copier le lien d’affichage direct" aria-label="Copier le lien de <?= e($it['name']) ?>"><?= icon('link') ?></button>
             <a class="btn sm icon ghost" href="<?= e(sub_link($share, $token, $p, 'dl')) ?>" title="Télécharger" aria-label="Télécharger <?= e($it['name']) ?>"><?= icon('download') ?></a>
           <?php else: ?>
             <a class="btn sm icon ghost" href="<?= e(sub_link($share, $token, $p)) ?>" title="Ouvrir le dossier" aria-label="Ouvrir <?= e($it['name']) ?>"><?= icon('chevron-right') ?></a>

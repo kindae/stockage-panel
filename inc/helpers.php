@@ -44,6 +44,19 @@ function flash(?string $msg = null, string $type = 'ok') {
     return $f;
 }
 
+/**
+ * « de » ou « d’ » devant un nom : « d’Alice », « d’Hélène », « de Bob », « d’Yves », « de Yann ».
+ * Élision devant une voyelle ou un h (supposé muet), et devant un y suivi d'une consonne.
+ */
+function de_prefix(string $nom): string {
+    $n = trim($nom);
+    if (preg_match('/^[aeiouhàâäéèêëîïôöùûüœæ]/iu', $n)) return 'd’';
+    if (preg_match('/^y[^aeiouyàâäéèêëîïôöùûü]/iu', $n)) return 'd’';
+    return 'de ';
+}
+/** « Corbeille » . ' ' . de_nom('Alice') → « Corbeille d’Alice ». */
+function de_nom(string $nom): string { return de_prefix($nom) . trim($nom); }
+
 function human_size($bytes): string {
     $bytes = (float)$bytes;
     $u = ['o', 'Ko', 'Mo', 'Go', 'To'];

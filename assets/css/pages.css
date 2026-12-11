@@ -73,7 +73,8 @@
 .acct .choices .choice-body small{font-size:.84rem}
 
 /* ---------- liens partagés ---------- */
-.lk-card{overflow:visible}
+/* le menu ⋯ ne doit pas être coupé par la carte (.card.flush a overflow:hidden) */
+.card.flush.lk-card{overflow:visible}
 .lk-card .table thead th:first-child{border-top-left-radius:var(--r-lg)}
 .lk-card .table thead th:last-child{border-top-right-radius:var(--r-lg)}
 .lk-card .table tbody tr:last-child td:first-child{border-bottom-left-radius:var(--r-lg)}

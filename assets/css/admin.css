@@ -80,6 +80,10 @@ a.stat:hover{text-decoration:none;border-color:var(--border-2);box-shadow:var(--
 
 /* tableaux */
 .adm .table-wrap{position:relative} /* contient les .sr-only (position absolue) des en-têtes */
+/* tableaux larges : une ombre sur le bord indique qu'on peut faire défiler (elle disparaît au bout du tableau) */
+.adm .table-wrap{--scroll-sh:rgba(16,24,40,.17);background:linear-gradient(90deg,var(--surface) 35%,transparent) left center/42px 100% no-repeat local,linear-gradient(270deg,var(--surface) 35%,transparent) right center/42px 100% no-repeat local,radial-gradient(farthest-side at 0 50%,var(--scroll-sh),transparent) left center/16px 100% no-repeat scroll,radial-gradient(farthest-side at 100% 50%,var(--scroll-sh),transparent) right center/16px 100% no-repeat scroll}
+:root[data-theme=dark] .adm .table-wrap{--scroll-sh:rgba(0,0,0,.6)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .adm .table-wrap{--scroll-sh:rgba(0,0,0,.6)}}
 .adm-table{min-width:760px}
 .adm-members{min-width:900px}
 .adm-table th,.adm-table td{padding-left:.55rem;padding-right:.55rem}

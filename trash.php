@@ -64,14 +64,14 @@ function trash_time(string $utc): string {
     return '<time datetime="' . e(gmdate('c', $t)) . '" data-rel="' . $t . '" title="' . e(date('d/m/Y H:i', $t)) . '">' . e(date('d/m/Y H:i', $t)) . '</time>';
 }
 
-page_header($asOther ? 'Corbeille de ' . $owner['display_name'] : 'Corbeille', $asOther ? 'admin' : 'trash', ['css' => ['pages.css'], 'js' => ['pages.js']]);
+page_header($asOther ? 'Corbeille ' . de_nom($owner['display_name']) : 'Corbeille', $asOther ? 'admin' : 'trash', ['css' => ['pages.css'], 'js' => ['pages.js']]);
 ?>
 <?php if ($asOther): ?>
-  <div class="alert warn"><?= icon('shield') ?><div>Mode modération : vous consultez la corbeille de <strong><?= e($owner['display_name']) ?></strong> (<?= e($owner['username']) ?>). Vos actions sont enregistrées dans le journal.</div></div>
+  <div class="alert warn"><?= icon('shield') ?><div>Mode modération : vous consultez la corbeille <?= de_prefix($owner['display_name']) ?><strong><?= e($owner['display_name']) ?></strong> (<?= e($owner['username']) ?>). Vos actions sont enregistrées dans le journal.</div></div>
 <?php endif; ?>
 <div class="page-head trash-head">
   <div>
-    <h1><?= $asOther ? 'Corbeille de ' . e($owner['display_name']) : 'Corbeille' ?></h1>
+    <h1><?= $asOther ? 'Corbeille ' . e(de_nom($owner['display_name'])) : 'Corbeille' ?></h1>
     <p class="sub">
       <?php if ($n): ?><?= $n === 1 ? '1 élément' : $n . ' éléments' ?> · <?= e(human_size($total)) ?><?= setting('trash_counts_quota', '1') === '1' ? ', compté dans ' . ($asOther ? 'son' : 'votre') . ' espace' : '' ?>. <?php endif; ?>
       Les éléments sont supprimés définitivement après <?= $days ?> jours.

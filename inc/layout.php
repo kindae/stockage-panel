@@ -144,7 +144,6 @@ function page_header(string $title, string $active = '', array $opts = []): void
     if ($layout === 'app') {
         $home = home_path($u);
         $used = user_usage($u); $quota = user_quota($u);
-        $roles = ['admin' => 'Administrateur', 'moderator' => 'Modérateur', 'user' => 'Membre'];
         ?>
 <div class="shell">
   <aside class="sidebar" id="sidebar" aria-label="Navigation principale">
@@ -161,7 +160,7 @@ function page_header(string $title, string $active = '', array $opts = []): void
     </div>
     <div class="side-user">
       <a class="side-user-link<?= $active === 'account' ? ' on' : '' ?>" href="<?= e(url('account.php')) ?>" title="Mon compte">
-        <?= avatar($u) ?><span class="side-user-text"><strong><?= e($u['display_name']) ?></strong><small><?= e($roles[$u['role']] ?? 'Membre') ?> · Mon compte</small></span>
+        <?= avatar($u) ?><span class="side-user-text"><strong><?= e($u['display_name']) ?></strong><small>Mon compte</small></span>
       </a>
       <form method="post" action="<?= e(url('logout.php')) ?>"><?= csrf_field() ?><button class="btn icon ghost" title="Se déconnecter" aria-label="Se déconnecter"><?= icon('log-out') ?></button></form>
     </div>
@@ -171,7 +170,7 @@ function page_header(string $title, string $active = '', array $opts = []): void
     <header class="mobilebar">
       <button class="btn icon ghost" type="button" data-sidebar-open aria-label="Ouvrir le menu" aria-controls="sidebar"><?= icon('menu') ?></button>
       <a class="brand" href="<?= e(url($home)) ?>"><img src="<?= e(url('assets/logo.svg')) ?>" alt="" width="28" height="28"><span><?= e($app) ?></span></a>
-      <a href="<?= e(url('account.php')) ?>" aria-label="Mon compte"><?= avatar($u, 'sm') ?></a>
+      <a class="mobilebar-account" href="<?= e(url('account.php')) ?>" aria-label="Mon compte" title="Mon compte"><?= avatar($u, 'sm') ?></a>
     </header>
     <main class="content" id="content">
 <?php
@@ -202,9 +201,9 @@ function page_header(string $title, string $active = '', array $opts = []): void
   <a class="brand" href="<?= e(url($u ? home_path($u) : 'login.php')) ?>"><img src="<?= e(url('assets/logo.svg')) ?>" alt="" width="30" height="30"><span><?= e($app) ?></span></a>
   <div class="pubbar-actions">
     <?php if ($u && $layout === 'focus'): ?>
-      <form method="post" action="<?= e(url('logout.php')) ?>"><?= csrf_field() ?><button class="btn ghost sm"><?= icon('log-out') ?><span>Déconnexion</span></button></form>
+      <form method="post" action="<?= e(url('logout.php')) ?>"><?= csrf_field() ?><button class="btn ghost sm" title="Se déconnecter" aria-label="Se déconnecter"><?= icon('log-out') ?><span>Se déconnecter</span></button></form>
     <?php elseif ($u): ?>
-      <a class="btn sm" href="<?= e(url(home_path($u))) ?>"><?= icon('home') ?><span>Mon espace</span></a>
+      <a class="btn sm" href="<?= e(url(home_path($u))) ?>" title="Mon espace" aria-label="Mon espace"><?= icon('home') ?><span>Mon espace</span></a>
     <?php endif; ?>
   </div>
 </header>
