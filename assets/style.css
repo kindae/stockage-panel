@@ -202,6 +202,8 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
 input:hover,select:hover,textarea:hover{border-color:color-mix(in srgb,var(--brand) 35%,var(--border-2))}
 input:focus,select:focus,textarea:focus{outline:none;border-color:var(--brand);box-shadow:var(--ring)}
 input[readonly]{background:var(--surface-2)}
+input:disabled,select:disabled,textarea:disabled{background:var(--surface-2);color:var(--text-2);cursor:not-allowed}
+input:disabled:hover,select:disabled:hover,textarea:disabled:hover{border-color:var(--border-2)}
 input[type=checkbox],input[type=radio]{width:18px;height:18px;padding:0;margin:0;accent-color:var(--brand);flex:none;cursor:pointer}
 select{appearance:none;-webkit-appearance:none;background-image:var(--select-arrow);background-repeat:no-repeat;background-position:right .7rem center;background-size:16px;padding-right:2.2rem}
 .form{display:flex;flex-direction:column;gap:1.05rem}

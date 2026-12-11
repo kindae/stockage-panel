@@ -100,6 +100,11 @@ try {
 
 $name = $share['path'] === '' ? $share['folder'] : basename($share['path']);
 
+// Contenu d'un site suspendu par l'administration : ni lecture directe ni téléchargement par un lien.
+if (($dl || $raw) && site_blocked_containing((int)$share['user_id'], ltrim($share['path'] . '/' . $sub, '/'))) {
+    share_error(403, 'Contenu suspendu', 'Ce contenu a été suspendu par l’administration.');
+}
+
 // Lecture directe d'un dossier : sert index.html s'il existe (site web / WebView).
 if ($raw && is_dir($abs)) {
     $uri = parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH);
