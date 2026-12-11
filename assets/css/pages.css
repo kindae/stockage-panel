@@ -73,7 +73,8 @@
 .acct .choices .choice-body small{font-size:.84rem}
 
 /* ---------- liens partagés ---------- */
-.lk-card{overflow:visible}
+/* le menu ⋯ ne doit pas être coupé par la carte (.card.flush a overflow:hidden) */
+.card.flush.lk-card{overflow:visible}
 .lk-card .table thead th:first-child{border-top-left-radius:var(--r-lg)}
 .lk-card .table thead th:last-child{border-top-right-radius:var(--r-lg)}
 .lk-card .table tbody tr:last-child td:first-child{border-bottom-left-radius:var(--r-lg)}
@@ -101,8 +102,10 @@
 .dropdown-menu>.lk-copy-sm{display:none}
 .lk-mini .ic{width:13px;height:13px;margin-right:.25rem;vertical-align:-.15em}
 .lk-mini span+span{margin-left:.8rem}
-tr.inactive .ficon{filter:grayscale(1)}
-tr.inactive{opacity:.72}
+/* lien désactivé : icône et nom estompés, sans opacity sur les textes (le gris et le badge « désactivé » restent lisibles, AA) */
+.lk-card tr.inactive>td:not(.acts){opacity:1}
+.lk-card tr.inactive .ficon{filter:grayscale(1);opacity:.55}
+.lk-card tr.inactive .cell-text strong{color:var(--text-2)}
 
 /* ---------- corbeille ---------- */
 .trash-card .table th.chk,.trash-card .table td.chk{width:46px;padding-right:0}

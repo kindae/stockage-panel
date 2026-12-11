@@ -11,7 +11,7 @@ function valid_name(string $name): bool {
     if (!mb_check_encoding($name, 'UTF-8')) return false;
     if (mb_strlen($name) > 180) return false;
     if (preg_match('#[/\\\\\x00-\x1F<>:"|?*]#u', $name)) return false;
-    if ($name[0] === '.' && preg_match('/^\.ht/i', $name)) return false;
+    if ($name[0] === '.' && (preg_match('/^\.ht/i', $name) || is_zip_temp($name))) return false; // .htaccess…, temporaires de l'extraction ZIP
     if (rtrim($name, ' .') !== $name) return false;
     return true;
 }
@@ -78,7 +78,7 @@ function list_dir(string $abs): array {
     foreach (new DirectoryIterator($abs) as $f) {
         if ($f->isDot()) continue;
         $name = $f->getFilename();
-        if (preg_match('/^\.ht/i', $name)) continue;
+        if (preg_match('/^\.ht/i', $name) || is_zip_temp($name)) continue;
         $isDir = $f->isDir();
         $items[] = [
             'name'  => $name,
@@ -159,6 +159,9 @@ function send_file(string $path, $mode, ?string $name = null): void {
     header('X-Content-Type-Options: nosniff');
 
     if ($mode === 'raw') {
+        // Jamais de service worker depuis une lecture directe : l'adresse est partagée par tous les liens
+        // (et tous les sites) du domaine, un service worker pourrait les intercepter.
+        if (service_worker_refused()) { http_response_code(404); exit('Fichier introuvable.'); }
         $inline = raw_viewable($mime);
         $ctype = $mime . (preg_match('#^text/|json|xml|javascript#', $mime) ? '; charset=utf-8' : '');
         header('Access-Control-Allow-Origin: *');
@@ -209,7 +212,7 @@ function output_file(string $path, int $size): void {
     $fp = fopen($path, 'rb');
     fseek($fp, $start);
     $left = $end - $start + 1;
-    @set_time_limit(0);
+    if (function_exists('set_time_limit')) @set_time_limit(0); // fonction parfois désactivée par l'hébergeur
     while ($left > 0 && !feof($fp)) {
         $chunk = fread($fp, (int)min(1024 * 256, $left));
         echo $chunk; flush();
@@ -219,15 +222,52 @@ function output_file(string $path, int $size): void {
     exit;
 }
 
-/** Envoie un dossier compressé en ZIP. */
-function send_zip(string $dir, string $name): void {
+/** Membre propriétaire d'un chemin absolu de l'espace de stockage : [identifiant, chemin relatif], ou null. */
+function storage_owner_of(string $abs): ?array {
+    $store = realpath(cfg('storage_dir'));
+    $real = realpath($abs);
+    if ($store === false || $real === false) return null;
+    $store = rtrim(str_replace('\\', '/', $store), '/');
+    $real = str_replace('\\', '/', $real);
+    if (strpos($real, $store . '/') !== 0) return null;
+    $parts = explode('/', substr($real, strlen($store) + 1), 2);
+    $st = db()->prepare('SELECT id FROM users WHERE folder = ?');
+    $st->execute([$parts[0]]);
+    $id = $st->fetchColumn();
+    return $id === false ? null : [(int)$id, $parts[1] ?? ''];
+}
+
+/**
+ * Envoie un dossier compressé en ZIP.
+ * Sauf $withBlocked (téléchargement par le propriétaire ou le personnel, connectés), le contenu des
+ * sites suspendus par l'administration n'est jamais inclus : un lien de partage public ne le diffuse pas.
+ */
+function send_zip(string $dir, string $name, bool $withBlocked = false): void {
     if (!class_exists('ZipArchive')) { http_response_code(500); exit('ZIP non disponible sur ce serveur.'); }
-    @set_time_limit(0);
+    $skip = []; // dossiers de sites suspendus, relatifs à $dir
+    if (!$withBlocked && ($own = storage_owner_of($dir))) {
+        [$uid, $rel] = $own;
+        if (site_blocked_containing($uid, $rel)) {
+            http_response_code(403);
+            header('Content-Type: text/plain; charset=utf-8');
+            exit('403 - Ce contenu a été suspendu par l’administration.');
+        }
+        foreach (sites_blocked_of($uid) as $b) {
+            $p = (string)$b['path'];
+            if ($rel === '') $skip[] = $p;
+            elseif (strpos($p, $rel . '/') === 0) $skip[] = substr($p, strlen($rel) + 1);
+        }
+    }
+    if (function_exists('set_time_limit')) @set_time_limit(0); // fonction parfois désactivée par l'hébergeur
     $tmp = tempnam(sys_get_temp_dir(), 'yzip');
     $zip = new ZipArchive();
     $zip->open($tmp, ZipArchive::OVERWRITE);
     $base = strlen(rtrim($dir, '/')) + 1;
-    $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::SELF_FIRST);
+    $inner = new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS);
+    // Un dossier écarté n'est pas parcouru (ni lui, ni son contenu) : sites suspendus, restes d'un import ZIP interrompu.
+    $inner = new RecursiveCallbackFilterIterator($inner, fn($f) => !is_zip_temp($f->getFilename())
+        && !($skip && in_array(str_replace('\\', '/', substr($f->getPathname(), $base)), $skip, true)));
+    $it = new RecursiveIteratorIterator($inner, RecursiveIteratorIterator::SELF_FIRST);
     $zip->addEmptyDir($name);
     foreach ($it as $f) {
         $local = $name . '/' . substr($f->getPathname(), $base);
@@ -249,12 +289,15 @@ function shares_moved(int $uid, string $old, string $new): void {
     }
 }
 
-function shares_deleted(int $uid, string $rel): void {
+/** Supprime les liens de $rel et de son contenu ; avec $root, seulement ceux dont le chemin n'existe plus. */
+function shares_deleted(int $uid, string $rel, ?string $root = null): void {
     $st = db()->prepare('SELECT id, path FROM shares WHERE user_id = ?');
     $st->execute([$uid]);
     $del = db()->prepare('DELETE FROM shares WHERE id = ?');
     foreach ($st->fetchAll() as $r) {
-        if ($r['path'] === $rel || strpos($r['path'], $rel . '/') === 0) $del->execute([$r['id']]);
+        if ($r['path'] !== $rel && strpos($r['path'], $rel . '/') !== 0) continue;
+        if ($root !== null && file_exists($root . '/' . $r['path'])) continue;
+        $del->execute([$r['id']]);
     }
 }
 
@@ -362,7 +405,7 @@ function search_files(string $root, string $q, int $limit = 200): array {
     $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::SELF_FIRST);
     foreach ($it as $f) {
         $name = $f->getFilename();
-        if (preg_match('/^\.ht/i', $name)) continue;
+        if (preg_match('/^\.ht/i', $name) || is_zip_temp($name)) continue;
         if (mb_strpos(mb_strtolower($name), $q) === false) continue;
         $rel = str_replace('\\', '/', substr($f->getPathname(), strlen($root) + 1));
         $isDir = $f->isDir();
@@ -375,15 +418,43 @@ function search_files(string $root, string $q, int $limit = 200): array {
 
 /* ===================== Extraction ZIP ===================== */
 
+/** Nom d'un élément temporaire de l'extraction : dossier « .yzip-… » ou archive en cours d'import « .yzip-in-….zip ». */
+function zip_temp_name(bool $archive = false): string {
+    return '.yzip-' . ($archive ? 'in-' : '') . bin2hex(random_bytes(6)) . ($archive ? '.zip' : '');
+}
+
+function is_zip_temp(string $name): bool {
+    return (bool)preg_match('/^\.yzip-(in-[0-9a-f]{12}\.zip|[0-9a-f]{12})$/', $name);
+}
+
+/**
+ * Supprime les éléments temporaires d'extraction laissés dans $dirAbs par un import interrompu
+ * (processus arrêté par l'hébergeur) : seulement ceux de plus de 6 heures, pour ne pas gêner un import en cours.
+ */
+function zip_temp_cleanup(string $dirAbs, string $except = ''): void {
+    foreach (is_dir($dirAbs) ? (scandir($dirAbs) ?: []) : [] as $n) {
+        if (!is_zip_temp($n)) continue;
+        $p = $dirAbs . '/' . $n;
+        if ($p === $except || is_link($p) || @filemtime($p) > time() - 6 * 3600) continue;
+        try { rm_rf($p); } catch (Throwable $e) {}
+    }
+}
+
 /**
  * Extrait une archive ZIP dans un dossier de l'espace du membre, sans jamais en sortir.
- * - noms invalides, fichiers .htaccess, __MACOSX… ignorés ;
+ * - noms invalides, fichiers .htaccess, __MACOSX…, entrées en conflit (« a » fichier et « a/b.txt ») ignorés ;
  * - $strip : retire le dossier racine unique (« mon-site/index.html » → « index.html ») ;
  * - les fichiers existants sont remplacés (mise à jour d'un site) ;
- * - quota vérifié avant, taille réelle contrôlée pendant l'extraction (archives piégées).
+ * - quota vérifié avant ; chaque fichier est d'abord décompressé dans un dossier temporaire et contrôlé
+ *   (taille réelle et CRC) : une archive piégée ou endommagée ne modifie rien ;
+ * - $ignoreBytes : octets à ne pas compter dans l'espace utilisé (l'archive elle-même, quand elle
+ *   vient d'être envoyée dans l'espace et sera supprimée après l'extraction) ;
+ * - $wipe : « Tout remplacer », éléments de la destination (chemins depuis la racine de l'espace) à
+ *   effacer avant d'extraire. Ils ne sont effacés ($onWipe, sinon corbeille) qu'APRÈS le contrôle du
+ *   quota et la décompression complète : si l'archive ne tient pas ou est endommagée, rien n'est touché.
  * Retourne ['files' => n, 'dirs' => n, 'bytes' => n, 'skipped' => [noms…]].
  */
-function zip_extract(array $owner, string $zipAbs, string $destRel, bool $strip = true): array {
+function zip_extract(array $owner, string $zipAbs, string $destRel, bool $strip = true, int $ignoreBytes = 0, array $wipe = [], ?callable $onWipe = null): array {
     if (!class_exists('ZipArchive')) throw new RuntimeException('L’extraction des fichiers ZIP n’est pas disponible sur ce serveur (extension « zip » de PHP).');
     $zip = new ZipArchive();
     if ($zip->open($zipAbs) !== true) throw new RuntimeException('Archive ZIP illisible ou endommagée.');
@@ -401,7 +472,7 @@ function zip_extract(array $owner, string $zipAbs, string $destRel, bool $strip 
             $ok = true;
             foreach ($parts as $p) if (!valid_name($p)) { $ok = false; break; }
             if (!$ok) { $skipped[] = $raw; continue; }
-            $entries[] = ['i' => $i, 'parts' => $parts, 'dir' => $isDir, 'size' => (int)$st['size']];
+            $entries[] = ['i' => $i, 'parts' => $parts, 'dir' => $isDir, 'size' => (int)$st['size'], 'crc' => isset($st['crc']) ? (int)$st['crc'] : null];
         }
         // Dossier racine unique → contenu remonté d'un niveau
         if ($strip && $entries) {
@@ -420,48 +491,127 @@ function zip_extract(array $owner, string $zipAbs, string $destRel, bool $strip 
         $destRel = clean_rel($destRel);
         $destAbs = abs_path($root, $destRel);
         if (file_exists($destAbs) && !is_dir($destAbs)) throw new RuntimeException('La destination n’est pas un dossier.');
-        // Quota : taille décompressée annoncée, moins les fichiers remplacés
-        $need = 0;
+        // Une seule écriture par fichier cible : si l'archive contient plusieurs entrées du même nom, seule
+        // la dernière compte. Sans getStreamIndex() (PHP < 8.2), getStream(nom) lit la PREMIÈRE entrée de ce
+        // nom : c'est alors elle qui est gardée (sinon taille et CRC ne correspondraient pas).
+        $byIndex = method_exists($zip, 'getStreamIndex');
+        $dirEntries = []; $fileEntries = [];
         foreach ($entries as $e) {
-            if ($e['dir']) continue;
-            $t = $destAbs . '/' . implode('/', $e['parts']);
-            $need += $e['size'] - (is_file($t) ? (int)filesize($t) : 0);
+            if ($e['dir']) { $dirEntries[] = $e; continue; }
+            $k = implode('/', $e['parts']);
+            if (!$byIndex && isset($fileEntries[$k])) continue;
+            $fileEntries[$k] = $e;
         }
-        $free = user_quota($owner) - user_usage($owner);
+        // Éléments à effacer (« Tout remplacer ») : sous la destination, sans doublon ni imbrication.
+        $wipeList = []; $wipeBytes = 0;
+        $inWipe = function (string $rel) use (&$wipeList): bool {
+            foreach ($wipeList as $w) if ($rel === $w || strpos($rel, $w . '/') === 0) return true;
+            return false;
+        };
+        $cands = array_values(array_unique(array_map(fn($w) => clean_rel((string)$w), $wipe)));
+        usort($cands, fn($a, $b) => strlen($a) <=> strlen($b));
+        foreach ($cands as $w) {
+            if ($w === '' || $w === $destRel || ($destRel !== '' && strpos($w, $destRel . '/') !== 0)) {
+                throw new RuntimeException('Seul le contenu du dossier de destination peut être remplacé.');
+            }
+            if ($inWipe($w)) continue;
+            $wa = abs_path($root, $w);
+            if (!file_exists($wa)) continue;
+            $wipeList[] = $w;
+            $wipeBytes += dir_size($wa);
+        }
+        // Quota : taille décompressée annoncée, moins les fichiers remplacés (chaque cible comptée une fois ;
+        // un fichier effacé par « Tout remplacer » n'est pas « remplacé » : il part à la corbeille).
+        $need = 0; $needUpdate = 0; // $needUpdate : ce qu'il faudrait avec « Mettre à jour » (sans rien effacer)
+        foreach ($fileEntries as $rel => $e) {
+            $t = $destAbs . '/' . $rel;
+            $old = is_file($t) ? (int)filesize($t) : 0;
+            $need += $e['size'] - ($inWipe(ltrim($destRel . '/' . $rel, '/')) ? 0 : $old);
+            $needUpdate += $e['size'] - $old;
+        }
+        // Les éléments effacés libèrent de la place sauf s'ils vont dans une corbeille comptée dans l'espace.
+        $trashCounts = trash_enabled() && setting('trash_counts_quota', '1') === '1';
+        $freed = $trashCounts ? 0 : $wipeBytes;
+        $free = user_quota($owner) - (user_usage($owner) - max(0, $ignoreBytes) - $freed);
         if ($need > $free) {
-            throw new RuntimeException('Espace insuffisant : l’archive décompressée fait ' . human_size($need) . ', il reste ' . human_size(max(0, $free)) . '.');
+            // « Tout remplacer » : conseils proposés seulement s'ils suffiraient à faire tenir l'archive.
+            $tips = [];
+            if ($wipeList && $trashCounts && $wipeBytes > 0) {
+                if ($needUpdate <= $free) $tips[] = 'choisissez plutôt « Mettre à jour »';
+                if ($need <= $free + trash_size($owner)) $tips[] = 'videz d’abord la corbeille';
+            }
+            throw new RuntimeException('Espace insuffisant : l’archive décompressée fait ' . human_size(max(0, $need)) . ', il reste ' . human_size(max(0, $free)) . '.'
+                . ($wipeList ? ' Rien n’a été modifié.' : '')
+                . ($tips ? ' Les anciens fichiers iraient dans la corbeille, qui compte dans votre espace : ' . implode(', ou ', $tips) . '.' : ''));
         }
-        if (!is_dir($destAbs)) mkdir($destAbs, 0750, true);
-        $files = 0; $dirs = 0; $bytes = 0;
-        foreach ($entries as $e) {
-            $rel = implode('/', $e['parts']);
-            $target = $destAbs . '/' . $rel;
-            if ($e['dir']) {
+        // 1) Décompression dans un dossier temporaire, avec contrôle de chaque fichier (taille et CRC) :
+        //    une archive endommagée ne modifie rien, même avec « Tout remplacer ».
+        $made = !is_dir($destAbs);
+        if ($made) mkdir($destAbs, 0750, true);
+        zip_temp_cleanup($destAbs, $zipAbs); // restes d'un import interrompu
+        $stage = $destAbs . '/' . zip_temp_name();
+        mkdir($stage, 0700);
+        // Erreur fatale (délai, mémoire) : le finally ne s'exécute pas, mais les fonctions d'arrêt si.
+        register_shutdown_function(function () use ($stage) { if (is_dir($stage)) rm_rf($stage); });
+        $files = 0; $dirs = 0; $bytes = 0; $ok = false;
+        try {
+            foreach ($fileEntries as $rel => $e) {
+                $rel = (string)$rel;
+                $sp = $stage . '/' . $rel;
+                // Conflit fichier/dossier dans l'archive (« a » et « a/b.txt ») : l'entrée en conflit est ignorée.
+                $pd = dirname($sp);
+                if (is_dir($sp) || (!is_dir($pd) && !@mkdir($pd, 0700, true))) {
+                    $skipped[] = $rel; unset($fileEntries[$rel]); continue;
+                }
+                $in = $byIndex ? $zip->getStreamIndex($e['i']) : $zip->getStream((string)$zip->getNameIndex($e['i']));
+                $copied = false;
+                if ($in) {
+                    $out = fopen($sp, 'wb');
+                    // Erreur de lecture (CRC, flux tronqué) : gérée juste après, sans avertissement PHP.
+                    $copied = $out ? @stream_copy_to_stream($in, $out, $e['size'] + 1) : false;
+                    @fclose($in); if ($out) fclose($out);
+                }
+                if ($copied === false || $copied !== $e['size']
+                    || ($e['crc'] !== null && hash_file('crc32b', $sp) !== sprintf('%08x', $e['crc'] & 0xffffffff))) {
+                    throw new RuntimeException('Archive endommagée : « ' . $rel . ' » est illisible. Rien n’a été modifié.');
+                }
+            }
+            if ($wipeList && !$fileEntries) {
+                throw new RuntimeException('L’archive ne contient aucun fichier à importer. Rien n’a été modifié.');
+            }
+            // 2) L'archive est saine et tient dans l'espace : l'ancien contenu peut partir.
+            foreach ($wipeList as $w) {
+                if ($onWipe) $onWipe($w); else trash_put($owner, $w);
+            }
+            // 3) Mise en place des dossiers puis des fichiers (simples déplacements).
+            foreach ($dirEntries as $e) {
+                $rel = implode('/', $e['parts']);
+                $target = $destAbs . '/' . $rel;
                 if (is_dir($target)) continue;
                 if (file_exists($target)) { $skipped[] = $rel; continue; }
-                mkdir($target, 0750, true); $dirs++;
-                continue;
+                abs_path($root, ltrim($destRel . '/' . $rel, '/')); // aucun lien symbolique ne doit faire sortir de l'espace
+                if (!@mkdir($target, 0750, true)) { $skipped[] = $rel; continue; } // un fichier occupe le chemin
+                $dirs++;
             }
-            $parent = dirname($target);
-            if (!is_dir($parent)) {
-                if (file_exists($parent)) { $skipped[] = $rel; continue; }
-                mkdir($parent, 0750, true);
+            foreach ($fileEntries as $rel => $e) {
+                $rel = (string)$rel;
+                $target = $destAbs . '/' . $rel;
+                $parent = dirname($target);
+                if (!is_dir($parent)) {
+                    if (file_exists($parent)) { $skipped[] = $rel; continue; }
+                    abs_path($root, ltrim($destRel . '/' . dirname($rel), '/'));
+                    if (!@mkdir($parent, 0750, true)) { $skipped[] = $rel; continue; }
+                }
+                if (is_dir($target)) { $skipped[] = $rel; continue; }
+                abs_path($root, ltrim($destRel . '/' . $rel, '/')); // aucun lien symbolique ne doit faire sortir de l'espace
+                if (!rename($stage . '/' . $rel, $target)) { $skipped[] = $rel; continue; }
+                @chmod($target, 0640);
+                $files++; $bytes += $e['size'];
             }
-            if (is_dir($target)) { $skipped[] = $rel; continue; }
-            abs_path($root, ltrim($destRel . '/' . $rel, '/')); // aucun lien symbolique ne doit faire sortir de l'espace
-            $in = method_exists($zip, 'getStreamIndex') ? $zip->getStreamIndex($e['i']) : $zip->getStream((string)$zip->getNameIndex($e['i']));
-            if (!$in) { $skipped[] = $rel; continue; }
-            $tmp = $parent . '/.yzip-' . bin2hex(random_bytes(6));
-            $out = fopen($tmp, 'wb');
-            $copied = stream_copy_to_stream($in, $out, $e['size'] + 1);
-            fclose($in); fclose($out);
-            if ($copied === false || $copied > $e['size']) {
-                @unlink($tmp);
-                throw new RuntimeException('Archive invalide : la taille réelle de « ' . $rel . ' » ne correspond pas à celle annoncée.');
-            }
-            if (!rename($tmp, $target)) { @unlink($tmp); $skipped[] = $rel; continue; }
-            @chmod($target, 0640);
-            $files++; $bytes += $copied;
+            $ok = true;
+        } finally {
+            rm_rf($stage);
+            if (!$ok && $made && is_dir($destAbs) && count(scandir($destAbs)) <= 2) @rmdir($destAbs);
         }
         return ['files' => $files, 'dirs' => $dirs, 'bytes' => $bytes, 'skipped' => array_slice($skipped, 0, 50)];
     } finally {

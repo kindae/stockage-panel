@@ -94,7 +94,7 @@ page_header('Liens partagés', 'shares', ['css' => ['pages.css'], 'js' => ['page
               <strong><?= e($name) ?></strong>
               <small><?= e($where) ?></small>
               <?php if (!empty($s['note'])): ?><span class="lk-note"><?= icon('tag') ?><span><?= e($s['note']) ?></span></span><?php endif; ?>
-              <small class="only-sm lk-mini" aria-label="<?= e(shares_plural($dl, 'téléchargement', 'téléchargements') . ', ' . shares_plural($views, 'lecture', 'lectures')) ?>"><span><?= icon('download') ?><?= $dl ?></span><span><?= icon('eye') ?><?= $views ?></span></small>
+              <small class="only-sm lk-mini" aria-label="<?= e(shares_plural($dl, 'téléchargement', 'téléchargements') . ', ' . shares_plural($views, 'affichage', 'affichages')) ?>"><span><?= icon('download') ?><?= $dl ?></span><span><?= icon('eye') ?><?= $views ?></span></small>
               <div class="lk-badges"><?= $badges ?></div>
             </div>
           </div>
@@ -102,7 +102,7 @@ page_header('Liens partagés', 'shares', ['css' => ['pages.css'], 'js' => ['page
         <td class="hide-sm">
           <div class="lk-stats">
             <span><?= icon('download') ?><?= e(shares_plural($dl, 'téléchargement', 'téléchargements')) ?></span>
-            <span><?= icon('eye') ?><?= e(shares_plural($views, 'lecture', 'lectures')) ?></span>
+            <span><?= icon('eye') ?><?= e(shares_plural($views, 'affichage', 'affichages')) ?></span>
             <small><?= $s['last_access'] ? 'Dernier accès ' . shares_time($s['last_access']) : 'Jamais ouvert' ?> · créé le <?= e(fmt_dt($s['created_at'], 'd/m/Y')) ?></small>
           </div>
         </td>
@@ -114,9 +114,9 @@ page_header('Liens partagés', 'shares', ['css' => ['pages.css'], 'js' => ['page
               <div class="dropdown-menu lk-menu">
                 <button type="button" class="lk-copy-sm" data-copy="<?= e($link) ?>" data-copy-msg="Lien copié"><?= icon('copy') ?><span>Copier le lien</span></button>
                 <?php if (!$isDir): ?>
-                <button type="button" data-copy="<?= e($direct) ?>" data-copy-msg="Lien direct copié"><?= icon('download') ?><span>Copier le lien direct</span></button>
+                <button type="button" data-copy="<?= e($direct) ?>" data-copy-msg="Lien de téléchargement direct copié"><?= icon('download') ?><span>Copier le lien de téléchargement</span></button>
                 <?php endif; ?>
-                <button type="button" data-copy="<?= e($view) ?>" data-copy-msg="Lien copié"><?= icon($isDir ? 'globe' : 'eye') ?><span><?= $isDir ? 'Copier le lien web' : 'Copier le lien de lecture' ?></span></button>
+                <button type="button" data-copy="<?= e($view) ?>" data-copy-msg="Lien copié"><?= icon($isDir ? 'globe' : 'eye') ?><span><?= $isDir ? 'Copier le lien de l’aperçu web' : 'Copier le lien d’affichage' ?></span></button>
                 <a href="<?= e($link) ?>" target="_blank" rel="noopener"><?= icon('external') ?><span>Ouvrir la page</span></a>
                 <hr>
                 <form method="post">
@@ -136,6 +136,6 @@ page_header('Liens partagés', 'shares', ['css' => ['pages.css'], 'js' => ['page
     </tbody>
   </table>
 </div>
-<p class="muted small mt-2"><?= icon('info', 'sm') ?> Le <strong>lien direct</strong> télécharge le fichier sans passer par la page ; le <strong>lien de lecture</strong> l’affiche dans le navigateur ou une WebView.</p>
+<p class="muted small mt-2"><?= icon('info', 'sm') ?> Le <strong>lien de téléchargement</strong> (téléchargement direct) lance le téléchargement sans passer par la page ; le <strong>lien d’affichage</strong> (affichage direct) affiche le fichier dans le navigateur ou dans une application.</p>
 <?php endif; ?>
 <?php page_footer();

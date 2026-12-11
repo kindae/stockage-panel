@@ -83,6 +83,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $self = 'site.php?id=' . (int)$site['id'];
     $do = (string)($_POST['do'] ?? '');
     try {
+        // Site suspendu : seule l'administration peut le modifier, le remettre en ligne ou le supprimer.
+        if ($site['blocked'] && in_array($do, ['settings', 'toggle', 'delete'], true)) {
+            throw new RuntimeException('Site suspendu par l’administration : vous ne pouvez pas le modifier, le remettre en ligne ni le supprimer. Contactez l’administrateur.');
+        }
         switch ($do) {
         case 'settings':
             $old = $site['slug'];
@@ -127,10 +131,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         case 'delete':
             $withFiles = !empty($_POST['with_files']);
             $path = $site['path'];
-            site_delete($site, $withFiles, $uid);
-            flash($withFiles
+            // Ses fichiers ne peuvent pas partir à la corbeille s'ils contiennent un site suspendu (ou en font partie).
+            if ($withFiles && ($b = site_blocked_overlap($uid, $path))) throw new RuntimeException(site_blocked_error($b, $path, 'supprimé'));
+            // Sites publiés dans ses sous-dossiers : supprimés avec ses fichiers, seulement s'ils ont été montrés et confirmés.
+            $nested = $withFiles ? sites_nested($site) : [];
+            site_delete($site, $withFiles, $uid, explode(',', (string)($_POST['nested_ok'] ?? '')));
+            flash(($withFiles
                 ? 'Le site « ' . $site['title'] . ' » est supprimé' . (trash_enabled() ? ' et ses fichiers sont dans la corbeille.' : ', ainsi que ses fichiers.')
-                : 'Le site « ' . $site['title'] . ' » est supprimé. Ses fichiers restent dans le dossier « ' . $path . ' ».');
+                : 'Le site « ' . $site['title'] . ' » est supprimé. Ses fichiers restent dans le dossier « ' . $path . ' ».')
+                . ($nested ? ' ' . (count($nested) > 1 ? 'Les sites publiés dans son dossier ont aussi été supprimés : ' : 'Le site publié dans son dossier a aussi été supprimé : ') . sites_list_label($nested) . '.' : ''));
             redirect('sites.php');
 
         default:
@@ -168,6 +177,12 @@ $addr = (string)preg_replace('#^https?://#', '', rtrim(site_url(['slug' => $ph])
 
 $visits = (int)$site['visits'];
 $sandboxed = site_sandboxed();
+// Sites publiés dans un sous-dossier : ils disparaissent si les fichiers de ce site vont à la corbeille.
+$nested = sites_nested($site);
+$nestedLabel = sites_list_label($nested);
+// Site suspendu dans son dossier (ou qui contient son dossier) : ses fichiers ne peuvent pas aller à la corbeille.
+$blockedNear = $site['blocked'] ? null : site_blocked_overlap($uid, $site['path']);
+$lock = $site['blocked'] ? ' disabled' : ''; // site suspendu : réglages verrouillés
 $createIndex = '<form method="post" class="alert-actions">' . csrf_field() . '<input type="hidden" name="id" value="' . $id . '"><input type="hidden" name="do" value="create_index">'
     . '<button class="btn sm primary">' . icon('file-plus') . '<span>Créer une page d’accueil</span></button></form>';
 
@@ -211,7 +226,7 @@ page_header($site['title'], 'sites', ['css' => ['sites.css'], 'js' => ['files.js
     <strong>Le dossier de ce site est introuvable.</strong> Il a peut-être été déplacé ou supprimé. Créez une page d’accueil pour repartir de zéro, ou supprimez ce site.
     <?= $createIndex ?>
   </div></div>
-<?php elseif ($noIndex): ?>
+<?php elseif ($noIndex && $st['files'] > 0): /* dossier entièrement vide : l'état vide du gestionnaire de fichiers explique déjà quoi faire */ ?>
   <div class="alert warn" data-when-no-index><?= icon('file-plus') ?><div>
     <?php if ($st['index_php']): ?>
       <strong>Il faut un fichier index.html.</strong> Votre site contient un <code>index.php</code>, mais le PHP n’est jamais exécuté ici. Renommez votre page d’accueil en <code>index.html</code>, ou créez-en une.
@@ -235,7 +250,7 @@ page_header($site['title'], 'sites', ['css' => ['sites.css'], 'js' => ['files.js
   <div class="site-main">
     <section class="card site-files" aria-labelledby="filesTitle">
       <div class="card-head"><h2 id="filesTitle"><?= icon('folder') ?>Fichiers du site</h2></div>
-      <p class="card-sub">Glissez-déposez vos fichiers ou un dossier entier. Pour remplacer tout le site, importez un ZIP.</p>
+      <p class="card-sub">Glissez-déposez vos fichiers ou un dossier entier. Pour mettre à jour le site, importez un ZIP : vous pourrez choisir de remplacer tout le site ou seulement les fichiers de même nom.</p>
       <?php if ($st['exists']): ?>
         <?php file_manager(['owner' => $me, 'base' => $site['path'], 'label' => $site['title'], 'site' => $site, 'hash' => false]); ?>
       <?php else: ?>
@@ -245,19 +260,22 @@ page_header($site['title'], 'sites', ['css' => ['sites.css'], 'js' => ['files.js
 
     <section class="card site-settings-card" id="reglages" aria-labelledby="settingsTitle">
       <div class="card-head"><h2 id="settingsTitle"><?= icon('settings') ?>Réglages</h2></div>
+      <?php if ($site['blocked']): ?>
+        <p class="card-sub"><?= icon('lock', 'sm') ?> Site suspendu par l’administration : ses réglages sont verrouillés.</p>
+      <?php endif; ?>
       <form method="post" class="form site-settings">
         <?= csrf_field() ?>
         <input type="hidden" name="id" value="<?= $id ?>">
         <input type="hidden" name="do" value="settings">
         <div class="stack">
           <label>Nom du site
-            <input name="title" value="<?= e($site['title']) ?>" required maxlength="80" autocomplete="off">
+            <input name="title" value="<?= e($site['title']) ?>" required maxlength="80" autocomplete="off"<?= $lock ?>>
           </label>
           <div class="field">
             <label for="siteSlug" class="field-label">Adresse</label>
             <div class="input-affix">
               <?php if ($pre !== ''): ?><span class="affix" title="<?= e($pre) ?>"><span dir="ltr"><?= e($pre) ?></span></span><?php endif; ?>
-              <input id="siteSlug" name="slug" value="<?= e($site['slug']) ?>" required maxlength="40" pattern="[a-z0-9\-]{3,40}" autocomplete="off" autocapitalize="none" spellcheck="false" data-original="<?= e($site['slug']) ?>" data-site-id="<?= $id ?>" aria-describedby="siteSlugStatus slugWarn">
+              <input id="siteSlug" name="slug" value="<?= e($site['slug']) ?>" required maxlength="40" pattern="[a-z0-9\-]{3,40}" autocomplete="off" autocapitalize="none" spellcheck="false" data-original="<?= e($site['slug']) ?>" data-site-id="<?= $id ?>" aria-describedby="siteSlugStatus slugWarn"<?= $lock ?>>
               <?php if ($post !== ''): ?><span class="affix end"><?= e($post) ?></span><?php endif; ?>
             </div>
             <span class="slug-status" id="siteSlugStatus" aria-live="polite"></span>
@@ -266,18 +284,18 @@ page_header($site['title'], 'sites', ['css' => ['sites.css'], 'js' => ['files.js
         </div>
         <div class="site-settings-grid">
           <label class="switch">
-            <input type="checkbox" name="active" value="1"<?= $site['active'] ? ' checked' : '' ?>>
+            <input type="checkbox" name="active" value="1"<?= $site['active'] ? ' checked' : '' ?><?= $lock ?>>
             <span class="track"></span>
             <span class="switch-text">En ligne<small>Hors ligne, les visiteurs voient une page « momentanément indisponible ».</small></span>
           </label>
           <label class="switch">
-            <input type="checkbox" name="spa" value="1"<?= $site['spa'] ? ' checked' : '' ?>>
+            <input type="checkbox" name="spa" value="1"<?= $site['spa'] ? ' checked' : '' ?><?= $lock ?>>
             <span class="track"></span>
             <span class="switch-text">Application monopage (SPA)<small>Les adresses inconnues affichent index.html — utile pour React, Vue, Angular…</small></span>
           </label>
         </div>
         <div class="form-actions">
-          <button class="btn primary"><?= icon('check') ?><span>Enregistrer</span></button>
+          <button class="btn primary"<?= $lock ?>><?= icon('check') ?><span>Enregistrer</span></button>
         </div>
       </form>
     </section>
@@ -295,9 +313,9 @@ page_header($site['title'], 'sites', ['css' => ['sites.css'], 'js' => ['files.js
           <?php if ($live): ?>
             <?php if ($noIndex): ?>
               <div class="site-thumb-empty" data-when-no-index><span><?= icon('file-plus', 'lg') ?><small>Pas encore de page d’accueil</small></span></div>
-              <iframe id="sitePreview" onload="this.classList.add('is-loaded')" data-src="<?= e($url . '?yabiso_preview=1') ?>" sandbox="allow-scripts allow-forms" tabindex="-1" title="Aperçu de <?= e($site['title']) ?>" hidden></iframe>
+              <iframe id="sitePreview" onload="this.classList.add('is-loaded')" data-src="<?= e($url . '?yabiso_preview=1') ?>" sandbox="allow-scripts allow-forms" tabindex="-1" title="Aperçu <?= e(de_nom($site['title'])) ?>" hidden></iframe>
             <?php else: ?>
-              <iframe id="sitePreview" onload="this.classList.add('is-loaded')" src="<?= e($url . '?yabiso_preview=1') ?>" sandbox="allow-scripts allow-forms" tabindex="-1" title="Aperçu de <?= e($site['title']) ?>"></iframe>
+              <iframe id="sitePreview" onload="this.classList.add('is-loaded')" src="<?= e($url . '?yabiso_preview=1') ?>" sandbox="allow-scripts allow-forms" tabindex="-1" title="Aperçu <?= e(de_nom($site['title'])) ?>"></iframe>
             <?php endif; ?>
             <a class="site-preview-open" href="<?= e($url) ?>" target="_blank" rel="noopener" aria-label="Ouvrir le site dans un nouvel onglet"></a>
           <?php else: ?>
@@ -327,7 +345,7 @@ page_header($site['title'], 'sites', ['css' => ['sites.css'], 'js' => ['files.js
           <span><code>/contact</code> affiche <code>contact.html</code>, sans l’extension.</span></div></li>
         <?php if ($sandboxed): ?>
         <li><?= icon('shield') ?><div><strong>Mode isolé</strong>
-          <span>Par sécurité, les cookies et le <code>localStorage</code> sont désactivés sur votre site. Pour les activer, demandez un domaine dédié à l’administrateur.</span></div></li>
+          <span>Par sécurité, les cookies, le <code>localStorage</code> et les service workers sont désactivés sur votre site. Pour les activer, demandez à l’administrateur de configurer un « domaine des sites » : votre site aura alors sa propre adresse.</span></div></li>
         <?php endif; ?>
         <li><?= icon('code') ?><div><strong>Uniquement du statique</strong>
           <span>HTML, CSS, JavaScript, images, polices… Le PHP n’est jamais exécuté.</span></div></li>
@@ -336,17 +354,32 @@ page_header($site['title'], 'sites', ['css' => ['sites.css'], 'js' => ['files.js
 
     <section class="card danger-zone site-delete" aria-labelledby="deleteTitle">
       <div class="card-head"><h2 id="deleteTitle"><?= icon('trash') ?>Supprimer le site</h2></div>
+      <?php if ($site['blocked']): ?>
+      <p class="card-sub">Ce site est suspendu par l’administration : vous ne pouvez pas le supprimer. Contactez l’administrateur.</p>
+      <?php else: ?>
       <p class="card-sub">Son adresse cessera immédiatement de fonctionner.</p>
+      <?php if ($blockedNear): ?>
+        <div class="alert warn"><?= icon('lock') ?><div>
+          Son dossier <?= strpos($blockedNear['path'], $site['path'] . '/') === 0 ? 'contient le site' : 'fait partie du site' ?> « <?= e($blockedNear['title']) ?> », suspendu par l’administration : ses fichiers ne peuvent pas être supprimés.
+        </div></div>
+      <?php elseif ($nested): ?>
+        <div class="alert warn"><?= icon('alert') ?><div>
+          <?= count($nested) > 1 ? 'Son dossier contient aussi ' . count($nested) . ' autres sites' : 'Son dossier contient aussi un autre site' ?> : <?= e($nestedLabel) ?>.
+          Si vous supprimez aussi ses fichiers, <?= count($nested) > 1 ? 'ces sites seront supprimés' : 'ce site sera supprimé' ?> avec eux.
+        </div></div>
+      <?php endif; ?>
       <form method="post" class="stack sm">
         <?= csrf_field() ?>
         <input type="hidden" name="id" value="<?= $id ?>">
         <input type="hidden" name="do" value="delete">
-        <label class="check"><input type="checkbox" name="with_files" value="1" checked>
+        <input type="hidden" name="nested_ok" value="<?= e(implode(',', array_map(fn($s) => (int)$s['id'], $nested))) ?>">
+        <label class="check"><input type="checkbox" name="with_files" value="1"<?= $nested || $blockedNear ? '' : ' checked' ?><?= $blockedNear ? ' disabled' : '' ?>>
           <span><?= trash_enabled() ? 'Mettre aussi ses fichiers à la corbeille' : 'Supprimer aussi ses fichiers (définitivement)' ?></span></label>
         <div><button class="btn danger" data-confirm="Supprimer le site « <?= e($site['title']) ?> » ? Son adresse cessera immédiatement de fonctionner."
-          data-confirm-files="<?= trash_enabled() ? 'Ses fichiers seront mis à la corbeille.' : 'Ses fichiers seront supprimés définitivement.' ?>"
+          data-confirm-files="<?= trash_enabled() ? 'Ses fichiers seront mis à la corbeille.' : 'Ses fichiers seront supprimés définitivement.' ?><?= $nested ? ' ' . e((count($nested) > 1 ? 'Les sites publiés dans son dossier seront aussi supprimés : ' : 'Le site publié dans son dossier sera aussi supprimé : ') . $nestedLabel . '.') : '' ?>"
           data-confirm-keep="Ses fichiers resteront dans votre espace (dossier « <?= e($site['path']) ?> »)." data-confirm-title="Supprimer ce site ?" data-confirm-ok="Supprimer le site"><?= icon('trash') ?><span>Supprimer le site</span></button></div>
       </form>
+      <?php endif; ?>
     </section>
   </div>
 </div>

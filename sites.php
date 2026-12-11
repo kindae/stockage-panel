@@ -12,11 +12,14 @@ $uid = (int)$me['id'];
 /** Façons de démarrer un site proposées dans le formulaire. */
 const SITES_STARTS = ['template:vitrine', 'template:vierge', 'zip', 'empty', 'existing'];
 
-/** Dossiers de l'espace pouvant être publiés (hors racine, dossiers cachés et dossiers déjà publiés). */
+/** Dossiers de l'espace pouvant être publiés (hors racine, dossiers cachés, dossiers déjà publiés et contenu d'un site suspendu). */
 function sites_publishable_folders(array $owner): array {
     $root = user_root($owner);
-    $published = [];
-    foreach (sites_of((int)$owner['id']) as $s) $published[$s['path']] = true;
+    $published = []; $blocked = [];
+    foreach (sites_of((int)$owner['id']) as $s) {
+        $published[$s['path']] = true;
+        if ($s['blocked']) $blocked[] = (string)$s['path'];
+    }
     $out = [];
     try {
         $it = new RecursiveIteratorIterator(
@@ -28,6 +31,7 @@ function sites_publishable_folders(array $owner): array {
             if (!$f->isDir() || $f->isLink()) continue;
             $rel = str_replace('\\', '/', substr($f->getPathname(), strlen($root) + 1));
             if ($rel === '' || preg_match('#(^|/)\.#', $rel) || isset($published[$rel])) continue;
+            foreach ($blocked as $bp) if (strpos($bp, $rel . '/') === 0 || strpos($rel, $bp . '/') === 0) continue 2;
             try { if (clean_rel($rel) !== $rel) continue; } catch (RuntimeException $e) { continue; }
             $out[] = $rel;
             if (count($out) >= 500) break;
@@ -305,7 +309,7 @@ page_header('Mes sites', 'sites', ['css' => ['sites.css'], 'js' => ['sites.js']]
   <article class="card flush site-card<?= $live ? '' : ' is-off' ?>">
     <div class="site-thumb">
       <?php if ($live): ?>
-        <iframe src="<?= e($url . '?yabiso_preview=1') ?>" loading="lazy" onload="this.classList.add('is-loaded')" sandbox="allow-scripts" tabindex="-1" aria-hidden="true" title="Aperçu de <?= e($s['title']) ?>"></iframe>
+        <iframe src="<?= e($url . '?yabiso_preview=1') ?>" loading="lazy" onload="this.classList.add('is-loaded')" sandbox="allow-scripts" tabindex="-1" aria-hidden="true" title="Aperçu <?= e(de_nom($s['title'])) ?>"></iframe>
       <?php else: ?>
         <div class="site-thumb-empty"><span><?= icon($why[0], 'lg') ?><small><?= e($why[1]) ?></small></span></div>
       <?php endif; ?>
@@ -324,7 +328,7 @@ page_header('Mes sites', 'sites', ['css' => ['sites.css'], 'js' => ['sites.js']]
     <div class="site-card-foot">
       <a class="btn sm soft" href="<?= e($manage) ?>"><?= icon('settings') ?><span>Gérer</span></a>
       <a class="btn sm ghost" href="<?= e($url) ?>" target="_blank" rel="noopener"><?= icon('external') ?><span>Ouvrir</span></a>
-      <button type="button" class="btn sm ghost icon" data-copy="<?= e($url) ?>" data-copy-msg="Adresse copiée" title="Copier l’adresse" aria-label="Copier l’adresse de <?= e($s['title']) ?>"><?= icon('copy') ?></button>
+      <button type="button" class="btn sm ghost icon" data-copy="<?= e($url) ?>" data-copy-msg="Adresse copiée" title="Copier l’adresse" aria-label="Copier l’adresse <?= e(de_nom($s['title'])) ?>"><?= icon('copy') ?></button>
     </div>
   </article>
   <?php endforeach; ?>

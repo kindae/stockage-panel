@@ -97,12 +97,12 @@ page_header('Mon compte', 'account', ['css' => ['pages.css']]);
           'both'    => ['layers', 'Les deux',                         'Toutes les fonctions, à tout moment.'],
       ] as $value => [$ic, $title, $text]): ?>
       <label class="choice">
-        <input type="radio" name="mode" value="<?= e($value) ?>" data-autosubmit<?= $mode === $value ? ' checked' : '' ?>>
+        <input type="radio" name="mode" value="<?= e($value) ?>"<?= $mode === $value ? ' checked' : '' ?>>
         <span class="choice-body"><?= icon($ic) ?><strong><?= e($title) ?></strong><small><?= e($text) ?></small></span>
       </label>
       <?php endforeach; ?>
     </div>
-    <noscript><div class="form-actions mt-2"><button class="btn primary"><?= icon('check') ?><span>Enregistrer</span></button></div></noscript>
+    <div class="form-actions" style="margin-top:1rem"><button class="btn primary"><?= icon('check') ?><span>Enregistrer ce choix</span></button></div>
   </form>
 </section>
 <?php endif; ?>

@@ -14,10 +14,13 @@
    *   <input data-filter-q>  <select data-filter-attr="tags">
    * Éléments filtrés : [data-search] dans #cible ; data-tags="admin inactive"…
    * Les titres [data-day] suivis d'une liste vide sont masqués (journal). */
+  // Identifiants « @membre » de toute la page (membres, sites…) : « @bob » désigne exactement bob, même dans
+  // une liste où bob n'apparaît pas (onglet Sites quand bob n'a pas de site : aucun résultat, pas « @bobby »).
+  const known = new Set($$('[data-search]').flatMap(el => fold(el.dataset.search).split(/\s+/).filter(w => w.length > 1 && w[0] === '@')));
   $$('[data-filter]').forEach(box => {
     const target = $(box.dataset.filter);
     if (!target) return;
-    const items = $$('[data-search]', target).map(el => ({ el, text: fold(el.dataset.search) }));
+    const items = $$('[data-search]', target).map(el => { const text = fold(el.dataset.search); return { el, text, words: text.split(/\s+/) }; });
     const q = $('[data-filter-q]', box);
     const selects = $$('[data-filter-attr]', box);
     const empty = box.dataset.filterEmpty ? $(box.dataset.filterEmpty) : null;
@@ -29,8 +32,11 @@
       const words = fold(q ? q.value : '').split(/\s+/).filter(Boolean);
       const paged = step > 0 && !words.length && !selects.some(s => s.value);
       let shown = 0, matched = 0;
-      items.forEach(({ el, text }) => {
-        let ok = words.every(w => text.includes(w));
+      // « @identifiant » complet désigne exactement ce membre (« @bob » ne correspond pas à « @bobby »).
+      // Un début d'identifiant (« @ali ») ou un domaine (« @gmail.com ») reste une recherche partielle.
+      const exact = new Set(words.filter(w => w.length > 1 && w[0] === '@' && known.has(w)));
+      items.forEach(({ el, text, words: own }) => {
+        let ok = words.every(w => (exact.has(w) ? own.includes(w) : text.includes(w)));
         selects.forEach(s => {
           if (ok && s.value) ok = (el.dataset[s.dataset.filterAttr] || '').split(/\s+/).includes(s.value);
         });
@@ -124,7 +130,10 @@
     }
     document.body.appendChild(dlg);
     sec.remove();
-    dlg.addEventListener('click', e => { if (e.target === dlg || e.target.closest('[data-close]')) dlg.close(); });
+    // Clic sur le fond : ne ferme que si le clic y a aussi commencé (une sélection de texte relâchée dehors ne ferme pas).
+    let downOnBackdrop = false;
+    dlg.addEventListener('pointerdown', e => { downOnBackdrop = e.target === dlg; });
+    dlg.addEventListener('click', e => { if ((e.target === dlg && downOnBackdrop) || e.target.closest('[data-close]')) dlg.close(); });
   }
   const openCreate = () => {
     if (!dlg) { $('.tab[data-tab="members"]')?.click(); $('#create')?.scrollIntoView({ block: 'start' }); return; }

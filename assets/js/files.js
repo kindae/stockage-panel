@@ -23,7 +23,7 @@
   const extOf = n => { const i = n.lastIndexOf('.'); return i > 0 ? n.slice(i + 1).toLowerCase() : ''; };
   const plural = (n, one, many) => n + ' ' + (n > 1 ? many : one);
   const ls = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { return null; } };
-  const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
+  const debounce = (fn, ms) => { let t; const f = (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; f.cancel = () => clearTimeout(t); return f; };
   const emptyHtml = (icon, title, text, actions = '') => `<div class="empty"><div class="empty-art">${ic(icon)}</div><h3>${esc(title)}</h3>` +
     (text ? `<p>${text}</p>` : '') + (actions ? `<div class="empty-actions">${actions}</div>` : '') + '</div>';
   const siteIcon = (size = '') => `<span class="ficon k-site${size ? ' ' + size : ''}">${ic('globe')}</span>`;
@@ -43,6 +43,7 @@
       cwd: BASE, items: [], here: null, sel: new Set(), last: -1, view: ls('ys_view') === 'grid' ? 'grid' : 'list',
       sort: { key: ['name', 'size', 'mtime'].includes(sortSaved[0]) ? sortSaved[0] : 'name', dir: sortSaved[1] === 'desc' ? 'desc' : 'asc' },
       q: '', results: null, error: null, flash: new Set(), used: 0, quota: 0, maxUpload: 0, token: 0, stoken: 0, loaded: false,
+      shown: [], target: null, pendingFlash: null,
     };
     const baseTitle = document.title;
     let internalDrag = null;
@@ -89,7 +90,7 @@
         <button type="button" class="btn soft" data-act="upload">${ic('upload')}<span>Envoyer</span></button>
         ${siteMode && cfg.zip ? `<button type="button" class="btn soft hide-sm" data-act="zip">${ic('package')}<span>Importer un ZIP</span></button>` : ''}
         <label class="input-icon fm-search">${ic('search')}<input type="search" data-search enterkeyhint="search"
-          placeholder="${siteMode ? 'Rechercher dans le site…' : 'Rechercher un fichier…'}" aria-label="Rechercher" title="Raccourci : /"></label>
+          placeholder="Rechercher…" aria-label="${siteMode ? 'Rechercher dans le site' : 'Rechercher un fichier'}" title="Raccourci : /"></label>
         <span class="spacer"></span>
         <button type="button" class="btn ghost icon" data-act="share-cwd" title="Partager ce dossier" aria-label="Partager ce dossier">${ic('link')}</button>
         <div class="segmented icons" role="group" aria-label="Affichage">
@@ -124,6 +125,7 @@
     /* ---------- chargement ---------- */
     async function load(path = st.cwd, { quiet = false, flash = null, changed = false } = {}) {
       path = clamp(path);
+      st.target = path; // dossier demandé (« Réessayer » le recharge même si le chargement échoue)
       const token = ++st.token;
       if (!quiet) panel.setAttribute('aria-busy', 'true');
       try {
@@ -136,6 +138,9 @@
         st.used = j.used; st.quota = j.quota; st.maxUpload = j.max_upload || 0; st.error = null; st.loaded = true;
         if (moved) { st.sel.clear(); st.last = -1; }
         else { const keep = new Set(st.items.map(x => x.path)); [...st.sel].forEach(p => keep.has(p) || st.sel.delete(p)); }
+        // « Afficher l'emplacement » : l'élément à mettre en évidence est mémorisé avant la navigation.
+        if (!flash && st.pendingFlash && dirname(st.pendingFlash) === st.cwd) flash = st.pendingFlash;
+        st.pendingFlash = null;
         st.flash = new Set(flash ? [].concat(flash) : []);
         if (!AS) Y.setQuota(j.used, j.quota);
         if (cfg.hash) {
@@ -174,14 +179,31 @@
     if (cfg.hash) addEventListener('hashchange', () => {
       if (!location.hash.startsWith('#/') && location.hash !== '') return;
       const p = fromHash();
-      if (p !== st.cwd || st.results) { if (st.results) { st.results = null; search.value = ''; } load(p); }
+      if (p !== st.cwd || st.results || st.error) { if (st.results) { st.results = null; search.value = ''; } load(p); }
     });
 
     /* ---------- affichage ---------- */
     function render() {
+      // Le focus clavier est sur une ligne : on le remet au même endroit après l'affichage (la liste est reconstruite).
+      const ae = document.activeElement;
+      let keep = null;
+      if (ae && panel.contains(ae)) {
+        const ctl = ['data-more', 'data-open', 'data-share', 'data-sel'].find(a => ae.hasAttribute(a));
+        const row = ae.closest('[data-i]');
+        if (ctl && row) keep = { ctl, path: st.shown[+row.dataset.i]?.path, i: +row.dataset.i };
+        else if (ae.matches('[data-sort], [data-all]')) keep = { sel: ae.dataset.sort ? `[data-sort="${ae.dataset.sort}"]` : '[data-all]' };
+      }
       renderCrumbs(); renderBanner(); renderPanel(); renderStatus(); renderSel();
       $$('[data-view]', root).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === st.view)));
-      $('[data-act=share-cwd]', root).hidden = !!st.results || !!st.error;
+      $('[data-act=share-cwd]', root).hidden = !!st.results || !!st.error || (siteMode && st.cwd === BASE);
+      if (keep && keep.sel) $(keep.sel, panel)?.focus({ preventScroll: true });
+      else if (keep) {
+        const items = visible();
+        let i = items.findIndex(x => x.path === keep.path);
+        if (i < 0) i = Math.min(keep.i, items.length - 1);
+        const el = i >= 0 ? $(`[data-i="${i}"] [${keep.ctl}]`, panel) : null;
+        if (el) el.focus({ preventScroll: true });
+      }
     }
 
     function renderCrumbs() {
@@ -211,13 +233,20 @@
             <a class="btn sm soft" href="${esc(h.url)}" target="_blank" rel="noopener">${ic('external')}<span>Voir le site</span></a>
             ${AS ? '' : `<a class="btn sm ghost hide-sm" href="${esc(sitePageUrl(h.id))}">${ic('settings')}<span>Gérer</span></a>`}</div>`;
         }
-        if (h && h.path === st.cwd && st.items.length && !st.items.some(x => !x.dir && /^index\.html?$/i.test(x.name))) {
+        // Sur la page du site, le bandeau de site.php ([data-when-no-index], mis à jour par sites.js) suffit.
+        const pageBanner = siteMode && document.querySelector('.alert[data-when-no-index]');
+        if (h && h.path === st.cwd && st.items.length && !pageBanner && !st.items.some(x => !x.dir && /^index\.html?$/i.test(x.name))) {
           html += `<div class="alert warn">${ic('alert')}<div class="grow">Il manque la page d’accueil <code>index.html</code> : c’est elle qui s’affiche quand on ouvre le site.</div>
-            <button type="button" class="btn sm" data-act="create-index">${ic('file-plus')}<span>Créer index.html</span></button></div>`;
+            ${createIndexBtn('btn sm')}</div>`;
         }
       }
       banner.innerHTML = html;
     }
+
+    /** Bouton « page d'accueil » : sur la page d'un site, même action que le bouton de site.php (page de départ). */
+    const createIndexBtn = cls => siteMode && !AS
+      ? `<button type="button" class="${cls}" data-act="site-index">${ic('file-plus')}<span>Créer une page d’accueil</span></button>`
+      : `<button type="button" class="${cls}" data-act="create-index">${ic('file-plus')}<span>Créer index.html</span></button>`;
 
     function art(it, big) {
       if (!it.dir && IMG.test(it.ext) && it.size > 0 && it.size < 12 * 1024 * 1024) {
@@ -228,7 +257,10 @@
     }
     function badges(it) {
       let b = '';
-      if (it.site) b += `<a class="badge ${it.site.online ? 'ok' : 'warn'} dot" href="${esc(sitePageUrl(it.site.id))}" title="Site « ${esc(it.site.title)} »">${it.site.online ? 'Site en ligne' : 'Site hors ligne'}</a>`;
+      // En modération (?as=), la page du site est réservée à son propriétaire : simple pastille, sans lien.
+      if (it.site) b += AS
+        ? `<span class="badge ${it.site.online ? 'ok' : 'warn'} dot" title="Site « ${esc(it.site.title)} »">${it.site.online ? 'Site en ligne' : 'Site hors ligne'}</span>`
+        : `<a class="badge ${it.site.online ? 'ok' : 'warn'} dot" href="${esc(sitePageUrl(it.site.id))}" title="Site « ${esc(it.site.title)} »">${it.site.online ? 'Site en ligne' : 'Site hors ligne'}</a>`;
       if (it.shared) b += `<span class="badge brand" title="Un lien de partage existe">${ic('link')}<span class="hide-sm">Partagé</span></span>`;
       return b ? `<span class="badges">${b}</span>` : '';
     }
@@ -277,6 +309,7 @@
         return;
       }
       const items = visible();
+      st.shown = items; // liste affichée (sert à retrouver l'élément qui avait le focus au prochain affichage)
       if (!items.length) {
         if (st.results) {
           panel.innerHTML = emptyHtml('search', 'Aucun résultat', `Aucun fichier ni dossier ne correspond à « ${esc(st.q)} ».`,
@@ -286,7 +319,7 @@
             'Importez le ZIP de votre site, envoyez vos fichiers (HTML, CSS, JavaScript, images…) ou créez une première page.<br><span class="small">Astuce : glissez-déposez des fichiers ou un dossier directement ici.</span>',
             (cfg.zip ? `<button type="button" class="btn primary" data-act="zip">${ic('package')}<span>Importer un ZIP</span></button>` : '') +
             `<button type="button" class="btn soft" data-act="upload">${ic('upload')}<span>Envoyer des fichiers</span></button>` +
-            `<button type="button" class="btn ghost" data-act="create-index">${ic('file-plus')}<span>Créer index.html</span></button>`);
+            createIndexBtn('btn ghost'));
         } else {
           const top = st.cwd === BASE;
           panel.innerHTML = emptyHtml(top ? 'upload-cloud' : 'folder', top ? 'Votre espace est vide' : 'Ce dossier est vide',
@@ -389,6 +422,8 @@
       if (t.closest('[data-share]')) { e.preventDefault(); share(it); return; }
       if (t.closest('a')) return; // téléchargement, badge de site…
       const idx = +t.closest('[data-i]').dataset.i;
+      // Écran tactile en mode sélection : toucher la ligne (nom compris) coche ou décoche, sans ouvrir.
+      if (!fine && st.sel.size && !(e.ctrlKey || e.metaKey || e.shiftKey)) { selectClick(idx, e); return; }
       if (t.closest('[data-open]') && !(e.ctrlKey || e.metaKey || e.shiftKey)) { open(it); return; }
       const isTile = !!t.closest('.fm-tile');
       if (e.ctrlKey || e.metaKey || e.shiftKey || (st.sel.size && (!fine || isTile))) { selectClick(idx, e); return; }
@@ -443,10 +478,11 @@
       }
     }, true);
 
-    search.addEventListener('input', debounce(runSearch, 320));
+    const searchSoon = debounce(runSearch, 320);
+    search.addEventListener('input', searchSoon);
     search.addEventListener('keydown', e => {
-      if (e.key === 'Escape' && search.value) { e.preventDefault(); e.stopPropagation(); clearSearch(); }
-      if (e.key === 'Enter') { e.preventDefault(); runSearch(); }
+      if (e.key === 'Escape' && search.value) { e.preventDefault(); e.stopPropagation(); searchSoon.cancel(); clearSearch(); }
+      if (e.key === 'Enter') { e.preventDefault(); searchSoon.cancel(); runSearch(); }
     });
     async function runSearch() {
       const q = search.value.trim();
@@ -460,18 +496,27 @@
         st.sel.clear(); st.last = -1; render();
       } catch (err) { toast(err.message, 'error'); }
     }
-    function clearSearch() { search.value = ''; st.results = null; st.q = ''; st.stoken++; st.sel.clear(); render(); }
+    /** Quitte la recherche. Le dossier est rechargé (sauf refresh=false quand l'appelant recharge lui-même) :
+     *  les actions faites sur les résultats (suppression, renommage…) ne sont pas encore dans st.items. */
+    function clearSearch(refresh = true) {
+      const had = !!st.results;
+      search.value = ''; st.results = null; st.q = ''; st.stoken++; st.sel.clear(); render();
+      if (had && refresh) load(st.cwd, { quiet: true });
+    }
 
     document.addEventListener('keydown', e => {
       if (!root.isConnected || !root.offsetParent || document.querySelector('dialog[open], .menu-pop')) return;
-      if (e.target.closest('input:not([type=checkbox]), textarea, select, [contenteditable]')) return;
+      const t = e.target;
+      if (t.closest('input:not([type=checkbox]), textarea, select, [contenteditable]')) return;
+      // Cases à cocher hors du gestionnaire (réglages du site…) : leurs touches ne concernent pas les fichiers.
+      if (t.matches('input[type=checkbox]') && !root.contains(t)) return;
       const sel = [...st.sel];
       if ((e.key === 'Delete' || (e.key === 'Backspace' && e.metaKey)) && sel.length) { e.preventDefault(); remove(sel); }
       else if (e.key === 'F2' && sel.length === 1) { e.preventDefault(); const it = findItem(sel[0]); if (it) rename(it); }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a' && visible().length) { e.preventDefault(); visible().forEach(x => st.sel.add(x.path)); refreshSel(); }
       else if (e.key === 'Escape' && sel.length) { st.sel.clear(); refreshSel(); }
       else if (e.key === '/' && !e.ctrlKey && !e.metaKey) { e.preventDefault(); search.focus(); search.select(); }
-      else if ((e.key === ' ' || e.key === 'Enter') && sel.length === 1 && !e.target.closest('button, a')) {
+      else if ((e.key === ' ' || e.key === 'Enter') && sel.length === 1 && !t.closest('input, button, a, label, summary, select, textarea, [contenteditable], [tabindex]:not([tabindex="-1"])')) {
         const it = findItem(sel[0]); if (it) { e.preventDefault(); open(it); }
       }
     });
@@ -485,8 +530,16 @@
         case 'zip': return inZip.click();
         case 'mkdir': return mkdir();
         case 'create-index': return createFile('index.html');
+        case 'site-index': { // même formulaire que site.php (do=create_index) : page de départ avec les liens du site
+          const f = document.createElement('form');
+          f.method = 'post'; f.action = sitePageUrl(cfg.siteId); f.hidden = true;
+          [['csrf', Y.csrf], ['id', cfg.siteId], ['do', 'create_index']].forEach(([n, v]) => {
+            const i = document.createElement('input'); i.type = 'hidden'; i.name = n; i.value = v; f.appendChild(i);
+          });
+          document.body.appendChild(f); el.classList.add('loading'); f.submit(); return;
+        }
         case 'share-cwd': return share({ path: st.cwd, name: st.cwd ? basename(st.cwd) : cfg.label, dir: true });
-        case 'retry': return load(st.cwd);
+        case 'retry': return load(st.target ?? st.cwd);
         case 'clear-search': return clearSearch();
         case 'sel-move': return pickFolder([...st.sel], false);
         case 'sel-copy': return pickFolder([...st.sel], true);
@@ -516,7 +569,7 @@
       try {
         const j = await api('mkdir', { path: st.cwd, name });
         toast('Dossier « ' + name + ' » créé');
-        if (st.results) clearSearch();
+        if (st.results) clearSearch(false);
         reload({ flash: j.path });
       } catch (e) { toast(e.message, 'error'); }
     }
@@ -537,11 +590,12 @@
         hint: siteMode || st.here ? 'Exemples : <code>index.html</code>, <code>contact.html</code>, <code>style.css</code>, <code>script.js</code>' : '',
       });
       if (!name) return;
+      if (/[\\/]/.test(name) || name === '.' || name === '..') { toast('Nom de fichier invalide : les caractères / et \\ ne sont pas autorisés.', 'error'); return; }
       if (st.items.some(x => x.name.toLowerCase() === name.toLowerCase())) { toast('Un élément porte déjà ce nom ici.', 'error'); return; }
       const path = join(st.cwd, name);
       try {
         await api('save', { path, content: template(name), create: 1 });
-        if (st.results) clearSearch();
+        if (st.results) clearSearch(false);
         await reload({ flash: path });
         const it = findItem(path);
         if (it && editable(it)) openEditor(it);
@@ -573,7 +627,7 @@
         switch (v) {
           case 'open': return open(it);
           case 'edit': return openEditor(it);
-          case 'reveal': navigate(dirname(it.path)); return load(dirname(it.path), { flash: it.path });
+          case 'reveal': st.pendingFlash = it.path; return navigate(dirname(it.path));
           case 'share': return share(it);
           case 'publish': location.href = cfg.sitesUrl + '?new=1&path=' + encodeURIComponent(it.path); return;
           case 'unzip': return unzip(it);
@@ -725,9 +779,9 @@
         if (j.blocked) h += `<div class="alert warn">${ic('alert')}<div>${esc(j.blocked)}</div></div>`;
         if (!isDir && (j.direct || j.view)) {
           h += `<div class="segmented share-modes" role="tablist" aria-label="Type de lien">
-            <button type="button" data-mode="url" aria-pressed="${mode === 'url'}">${ic('file-text')}<span>Page</span></button>
-            ${j.direct ? `<button type="button" data-mode="direct" aria-pressed="${mode === 'direct'}">${ic('download')}<span>Direct</span></button>` : ''}
-            ${j.view ? `<button type="button" data-mode="view" aria-pressed="${mode === 'view'}">${ic('eye')}<span>Affichage</span></button>` : ''}</div>`;
+            <button type="button" data-mode="url" aria-pressed="${mode === 'url'}">${ic('file-text', 'hide-sm')}<span>Page</span></button>
+            ${j.direct ? `<button type="button" data-mode="direct" aria-pressed="${mode === 'direct'}">${ic('download', 'hide-sm')}<span>Téléchargement<span class="hide-sm"> direct</span></span></button>` : ''}
+            ${j.view ? `<button type="button" data-mode="view" aria-pressed="${mode === 'view'}">${ic('eye', 'hide-sm')}<span>Affichage<span class="hide-sm"> direct</span></span></button>` : ''}</div>`;
         }
         h += field(linkFor(mode));
         h += `<p class="hint share-hint">${esc(hints[mode])}${o.has_password && mode === 'url' ? ' Le mot de passe sera demandé.' : ''}${j.key && mode !== 'url' ? ' Ce lien contient la clé : pas besoin du mot de passe.' : ''}</p>`;
@@ -735,7 +789,7 @@
           h += `<div class="share-block"><div class="share-label">${ic('globe')}<span>Aperçu web du dossier (ouvre <code>index.html</code>)</span></div>${field(j.site, 'data-sitelink')}
             ${cfg.sites && !st.here && !AS ? `<p class="hint">Pour une vraie adresse de site, simple à retenir, utilisez plutôt <a href="${esc(cfg.sitesUrl + '?new=1&path=' + encodeURIComponent(path))}">Publier comme site</a>.</p>` : ''}</div>`;
         }
-        const stats = [`${ic('download', 'sm')} ${plural(o.downloads, 'téléchargement', 'téléchargements')}`, `${ic('eye', 'sm')} ${plural(o.views, 'visite', 'visites')}`];
+        const stats = [`${ic('download', 'sm')} ${plural(o.downloads, 'téléchargement', 'téléchargements')}`, `${ic('eye', 'sm')} ${plural(o.views, 'affichage', 'affichages')}`];
         if (o.has_password) stats.push(`${ic('lock', 'sm')} Protégé`);
         if (o.expires_at) stats.push(`${ic('clock', 'sm')} Expire le ${esc(new Date(o.expires_at).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' }))}`);
         if (o.max_downloads !== '') stats.push(`Limite : ${o.max_downloads}`);
@@ -760,14 +814,61 @@
         </details>`;
         return h;
       };
+      // edits : nombre de modifications des options ; permet de savoir si l'on a tapé pendant un enregistrement.
+      let box = null, dirty = false, saving = null, edits = 0;
+      /** Valeurs actuelles des champs d'options. */
+      const optVals = () => {
+        const o = {};
+        $$('[data-o]', box).forEach(i => (o[i.dataset.o] = i.type === 'checkbox' ? i.checked : i.value));
+        return o;
+      };
+      /** Enregistre les options saisies (lève une erreur en cas d'échec). */
+      const saveOpts = () => {
+        // Déjà en cours : on attend sa fin, puis on enregistre ce qui a été saisi entre-temps.
+        if (saving) return saving.catch(() => {}).then(() => (dirty ? saveOpts() : undefined));
+        const v = k => $(`[data-o=${k}]`, box), sv = $('[data-saveopts]', box);
+        const sent = optVals(), n = edits;
+        sv?.classList.add('loading');
+        saving = api('share_options', {
+          path, note: v('note').value, expires_at: v('expires_at').value, max_downloads: v('max_downloads').value.trim(), password: v('password').value,
+          remove_password: v('remove_password')?.checked ? 1 : 0, reset_counter: v('reset_counter')?.checked ? 1 : 0, disabled: v('disabled').checked ? 1 : 0,
+        }).then(res => {
+          j = res;
+          // Ce qui a été modifié pendant l'enregistrement reste dans les champs (et reste à enregistrer) ;
+          // le reste reprend les valeurs du serveur.
+          const now = optVals(), later = {};
+          if (edits !== n) Object.keys(now).forEach(k => { if (now[k] !== sent[k]) later[k] = now[k]; });
+          dirty = Object.keys(later).length > 0;
+          rerender(later);
+          toast('Options du lien enregistrées');
+        }).finally(() => { saving = null; sv?.classList.remove('loading'); });
+        return saving;
+      };
+      /** Réaffiche le contenu ; keep : valeurs à remettre dans les champs (par défaut toutes : changement d'onglet). */
+      const rerender = (keep = optVals()) => {
+        const open = $('.share-opts', box)?.open;
+        const focused = box.contains(document.activeElement) ? document.activeElement.dataset.o : null;
+        box.innerHTML = render();
+        if (open) $('.share-opts', box).open = true;
+        $$('[data-o]', box).forEach(i => { if (i.dataset.o in keep) i[i.type === 'checkbox' ? 'checked' : 'value'] = keep[i.dataset.o]; });
+        if (focused) $(`[data-o=${focused}]`, box)?.focus();
+      };
       const r = await modal({
         title: 'Partager « ' + (it.name || basename(path) || cfg.label) + ' »', iconHtml: `<span class="ficon k-site">${ic('link')}</span>`,
         body: `<div data-sharebody>${render()}</div>`,
-        actions: [{ label: 'Supprimer le lien', value: 'unshare', variant: 'ghost danger', icon: 'trash' }, { label: 'Terminé', value: 'ok', variant: 'primary' }],
+        // « Supprimer le lien » n'est pas un bouton d'envoi : Entrée dans un champ ne peut pas le déclencher.
+        actions: [{ label: 'Supprimer le lien', value: 'unshare', variant: 'ghost danger', icon: 'trash', cancel: true }, { label: 'Terminé', value: 'ok', variant: 'primary' }],
         onOpen: d => {
-          const box = $('[data-sharebody]', d);
-          $('.modal-foot button[value=unshare]', d)?.setAttribute('formnovalidate', '');
-          const rerender = () => { const open = $('.share-opts', box)?.open; box.innerHTML = render(); if (open) $('.share-opts', box).open = true; };
+          box = $('[data-sharebody]', d);
+          const mark = e => { if (e.target.closest('[data-o]')) { dirty = true; edits++; } };
+          box.addEventListener('input', mark);
+          box.addEventListener('change', mark);
+          // Entrée dans un champ des options : enregistre les options (la fenêtre reste ouverte).
+          box.addEventListener('keydown', e => {
+            if (e.key !== 'Enter' || !e.target.matches('input[data-o]:not([type=checkbox])')) return;
+            e.preventDefault();
+            saveOpts().catch(err => toast(err.message, 'error'));
+          });
           box.addEventListener('click', async e => {
             const m = e.target.closest('[data-mode]');
             if (m) { mode = m.dataset.mode; rerender(); return; }
@@ -775,22 +876,18 @@
             if (c) { Y.copy(c.parentElement.querySelector('input').value, 'Lien copié'); return; }
             if (e.target.closest('[data-plus7]')) {
               const dt = new Date(Date.now() + 7 * 864e5); dt.setMinutes(dt.getMinutes() - dt.getTimezoneOffset());
-              $('[data-o=expires_at]', box).value = dt.toISOString().slice(0, 16); return;
+              $('[data-o=expires_at]', box).value = dt.toISOString().slice(0, 16); dirty = true; edits++; return;
             }
-            const sv = e.target.closest('[data-saveopts]');
-            if (sv) {
-              const v = k => $(`[data-o=${k}]`, box);
-              sv.classList.add('loading');
-              try {
-                j = await api('share_options', {
-                  path, note: v('note').value, expires_at: v('expires_at').value, max_downloads: v('max_downloads').value.trim(), password: v('password').value,
-                  remove_password: v('remove_password')?.checked ? 1 : 0, reset_counter: v('reset_counter')?.checked ? 1 : 0, disabled: v('disabled').checked ? 1 : 0,
-                });
-                rerender(); toast('Options du lien enregistrées');
-              } catch (err) { sv.classList.remove('loading'); toast(err.message, 'error'); }
-            }
+            if (e.target.closest('[data-saveopts]')) saveOpts().catch(err => toast(err.message, 'error'));
           });
           setTimeout(() => { const i = $('[data-link]', box); i?.focus(); i?.select(); }, 30);
+        },
+        // « Terminé » : attend l'enregistrement en cours, puis enregistre ce qui a été saisi depuis.
+        // Si l'enregistrement en cours échoue (erreur déjà affichée), la fenêtre reste ouverte.
+        onSubmit: async v => {
+          if (v !== 'ok') return;
+          if (saving) { try { await saving; } catch { return false; } }
+          if (dirty) await saveOpts();
         },
       });
       let removed = false;
@@ -813,6 +910,9 @@
       document.body.appendChild(d);
       const show = () => {
         if (blobUrl) { URL.revokeObjectURL(blobUrl); blobUrl = null; }
+        // Le contenu est reconstruit : on rendra ensuite le focus au bouton équivalent (sinon ←/→ ne marchent plus).
+        const ae = document.activeElement;
+        const had = ae && d.contains(ae) ? ['data-prev', 'data-next', 'data-close', 'data-pshare', 'data-pedit'].find(a => ae.hasAttribute(a)) : null;
         const f = files[idx], link = siteLink(f), k = kindOf(f.ext, false);
         d.innerHTML = `<div class="modal-head">${ficon(f.ext, false)}<h2 title="${esc(f.name)}">${esc(f.name)}</h2>
             ${files.length > 1 ? `<span class="muted small hide-sm">${idx + 1} / ${files.length}</span>
@@ -826,6 +926,7 @@
             <button type="button" class="btn ghost" data-pshare>${ic('link')}<span class="hide-sm">Partager</span></button>
             ${editable(f) ? `<button type="button" class="btn ghost" data-pedit>${ic('edit')}<span>Modifier</span></button>` : ''}
             <a class="btn primary" href="${esc(dlUrl(f.path, true))}">${ic('download')}<span>Télécharger</span></a></div>`;
+        if (d.open) ($(had ? `[${had}]` : '[data-close]', d) || $('[data-close]', d))?.focus();
         const stage = $('[data-stage]', d), src = dlUrl(f.path);
         const none = msg => { stage.innerHTML = `<div class="preview-none">${ficon(f.ext, false, 'xl')}<p>${msg}</p></div>`; };
         if (k === 'image' && f.ext !== 'svg') stage.innerHTML = `<img src="${esc(src)}" alt="${esc(f.name)}">`;
@@ -848,8 +949,10 @@
         } else none('Pas d’aperçu pour ce type de fichier.<br><span class="small muted">Téléchargez-le pour l’ouvrir avec l’application adaptée.</span>');
       };
       const go = n => { if (files.length < 2) return; idx = (idx + n + files.length) % files.length; show(); };
+      let downOnBackdrop = false;
+      d.addEventListener('pointerdown', e => { downOnBackdrop = e.target === d; });
       d.addEventListener('click', e => {
-        if (e.target === d || e.target.closest('[data-close]')) return d.close();
+        if ((e.target === d && downOnBackdrop) || e.target.closest('[data-close]')) return d.close();
         if (e.target.closest('[data-prev]')) return go(-1);
         if (e.target.closest('[data-next]')) return go(1);
         if (e.target.closest('[data-pedit]')) { const f = files[idx]; d.close(); return openEditor(f); }
@@ -871,7 +974,9 @@
       let j;
       try { j = await api('read', { path: it.path }, { method: 'GET' }); } catch (e) { toast(e.message, 'error'); return; }
       const link = siteLink(it);
-      let saved = j.content, closing = false;
+      // La zone de texte travaille en fins de ligne LF : un fichier Windows (CRLF) est comparé et réenregistré en CRLF.
+      const crlf = /\r\n/.test(j.content);
+      let saved = j.content.replace(/\r\n?/g, '\n'), closing = false, saving = false;
       const d = document.createElement('dialog');
       d.className = 'modal xl fm-editor';
       d.innerHTML = `<div class="modal-head">${ficon(it.ext, false)}<h2 title="${esc(it.path)}">${esc(it.name)}</h2>
@@ -885,7 +990,7 @@
           <button type="button" class="btn primary" data-save>${ic('check')}<span>Enregistrer</span></button></div>`;
       document.body.appendChild(d);
       const ta = $('textarea', d), dirtyEl = $('[data-dirty]', d), save = $('[data-save]', d);
-      ta.value = j.content;
+      ta.value = saved;
       const dirty = () => ta.value !== saved;
       const upd = () => {
         dirtyEl.hidden = !dirty();
@@ -894,13 +999,16 @@
         $('[data-len]', d).textContent = human(new Blob([ta.value]).size);
       };
       const doSave = async () => {
-        save.classList.add('loading');
+        if (saving) return; // Ctrl+S répété pendant l'envoi
+        saving = true; save.classList.add('loading');
+        // Le contenu envoyé est mémorisé : ce qui est tapé pendant l'envoi reste « Non enregistré ».
+        const content = ta.value;
         try {
-          await api('save', { path: it.path, content: ta.value });
-          saved = ta.value; upd(); toast('« ' + it.name + ' » enregistré');
+          await api('save', { path: it.path, content: crlf ? content.replace(/\n/g, '\r\n') : content });
+          saved = content; upd(); toast('« ' + it.name + ' » enregistré');
           if (st.results) runSearch(); else reload();
         } catch (e) { toast(e.message, 'error'); }
-        save.classList.remove('loading');
+        saving = false; save.classList.remove('loading');
       };
       const tryClose = async () => {
         if (closing) return;
@@ -946,6 +1054,7 @@
     async function upload(entries, dest) {
       entries = entries.filter(e => e.file && !JUNK.test(e.file.name));
       if (!entries.length) return;
+      entries = stripSiteFolder(entries, dest);
       entries = await resolveConflicts(entries, dest);
       if (!entries) return;
       const total = entries.reduce((s, e) => s + e.file.size, 0);
@@ -958,6 +1067,19 @@
       entries.forEach(e => enqueue({ file: e.file, rel: e.rel || '', dest, mode: e.mode || '' }));
       pump();
       if (!uploading()) finished();
+    }
+
+    /** À la racine d'un site sans page d'accueil, un dossier envoyé qui contient index.html (« mon-site/… »)
+     *  est le site lui-même : son contenu va directement à la racine, comme pour un ZIP. */
+    function stripSiteFolder(entries, dest) {
+      const siteRoot = st.here && st.here.path === dest && dest === st.cwd && !st.results;
+      if (!siteRoot || !entries.every(e => e.rel && e.rel.includes('/'))) return entries;
+      const top = entries[0].rel.split('/')[0];
+      if (!entries.every(e => e.rel.startsWith(top + '/'))) return entries;
+      if (!entries.some(e => /^[^/]+\/index\.html?$/i.test(e.rel))) return entries;
+      if (st.items.some(x => !x.dir && /^index\.html?$/i.test(x.name))) return entries;
+      toast(`Le contenu du dossier « ${top} » est envoyé à la racine du site.`, 'info');
+      return entries.map(e => { const rest = e.rel.slice(top.length + 1); return { ...e, rel: rest.includes('/') ? rest : '' }; });
     }
 
     async function resolveConflicts(entries, dest) {
@@ -1004,7 +1126,11 @@
             if (!(await Y.confirm({ title: 'Arrêter les envois ?', message: 'Les fichiers pas encore envoyés seront annulés.', okLabel: 'Arrêter', danger: true, icon: 'x' }))) return;
             up.q.forEach(x => { if (x.state === 'wait') { x.state = 'fail'; x.error = 'Annulé'; } if (x.state === 'run') x.xhr?.abort(); });
           }
-          el.remove(); up.q = []; return;
+          // Fichiers déjà envoyés mais pas encore affichés : la liste est rechargée.
+          const anyDone = up.q.some(x => x.state === 'done' && !x.reported);
+          el.remove(); up.q = [];
+          if (anyDone) { if (st.results) runSearch(); else reload(); }
+          return;
         }
         const retry = e.target.closest('[data-retry]');
         if (retry) { const x = up.q.find(y => y.id === +retry.dataset.retry); if (x) { x.state = 'wait'; x.error = ''; x.loaded = 0; x.reported = false; clearTimeout(up.hideT); paint(x); pump(); } }
@@ -1034,7 +1160,7 @@
       if (x.state === 'wait') stEl.textContent = 'En attente';
       else if (x.state === 'run') { const p = x.file.size ? Math.round(x.loaded / x.file.size * 100) : 100; stEl.textContent = x.extracting ? 'Extraction…' : p + ' %'; bar.style.width = (x.extracting ? 100 : p) + '%'; }
       else if (x.state === 'done') { stEl.textContent = x.note || 'Envoyé'; bar.style.width = '100%'; }
-      else stEl.innerHTML = (bar.style.width = '100%', '') + esc(x.error || 'Échec') + (x.error === 'Annulé' || /volumineux|insuffisant/i.test(x.error || '') ? '' : ` · <button type="button" class="linklike" data-retry="${x.id}">Réessayer</button>`);
+      else stEl.innerHTML = (bar.style.width = '100%', '') + esc(x.error || 'Échec') + (x.error === 'Annulé' || /volumineux|insuffisant|endommagée|aucun fichier|suspendu|trop grande/i.test(x.error || '') ? '' : ` · <button type="button" class="linklike" data-retry="${x.id}">Réessayer</button>`);
       paintHead();
     }
     function paintHead() {
@@ -1058,7 +1184,11 @@
           if (ok && x.zip) {
             x.extracting = true; paint(x);
             try {
-              const j = await api('unzip', { path: x.result.path, dest: x.dest, strip: x.strip ? 1 : 0, delete: 1 });
+              // « Tout remplacer » : rien n'est effacé ici. Le serveur ne met l'ancien contenu (wipe) à la corbeille
+              // qu'après avoir ouvert l'archive et vérifié le quota : un ZIP endommagé ne vide pas le site.
+              const o = { path: x.result.path, dest: x.dest, strip: x.strip ? 1 : 0, delete: 1 };
+              if (x.wipe && x.wipe.length) o.wipe = x.wipe.filter(p => p !== x.result.path);
+              const j = await api('unzip', o);
               x.note = plural(j.files, 'fichier extrait', 'fichiers extraits') + (j.skipped && j.skipped.length ? ` (${j.skipped.length} ignoré${j.skipped.length > 1 ? 's' : ''})` : '');
               x.unzipped = j;
             } catch (e) { ok = false; x.error = e.message; }
@@ -1110,22 +1240,89 @@
         if (zips.length && done.length === zips.length) {
           const files = zips.reduce((s, x) => s + x.unzipped.files, 0);
           toast(zips.length === 1 ? `ZIP importé : ${plural(files, 'fichier', 'fichiers')}` : `${zips.length} ZIP importés`);
-        } else if (!fail.length) toast(done.length === 1 ? `« ${done[0].file.name} » envoyé` : `${done.length} fichiers envoyés`);
+        } else if (!fail.length) {
+          // « Garder les deux » : le serveur a pu renommer le fichier (« photo (1).jpg »).
+          const got = done[0].result?.name || done[0].file.name;
+          toast(done.length > 1 ? `${done.length} fichiers envoyés`
+            : got !== done[0].file.name ? `« ${done[0].file.name} » envoyé sous le nom « ${got} »` : `« ${got} » envoyé`);
+        }
         const sel = done.filter(x => x.dest === st.cwd && !x.rel && !x.zip && x.result).map(x => x.result.path);
         const tops = [...new Set(done.filter(x => x.dest === st.cwd && x.rel).map(x => join(st.cwd, x.rel.split('/')[0])))];
         if (st.results) runSearch(); else reload({ flash: [...sel, ...tops].length ? [...sel, ...tops] : null });
+      } else if (fail.some(x => x.zip && x.result)) {
+        // ZIP bien reçu mais extraction refusée ou interrompue : la liste est rechargée pour refléter le disque.
+        if (st.results) runSearch(); else reload();
       }
-      if (fail.length) toast(fail.length === 1 ? `« ${fail[0].file.name} » n’a pas pu être envoyé : ${fail[0].error}` : `${fail.length} fichiers n’ont pas pu être envoyés.`, 'error');
+      if (fail.length) toast(fail.length === 1 ? `« ${fail[0].file.name} » n’a pas pu être ${fail[0].zip ? 'importé' : 'envoyé'} : ${fail[0].error}` : `${fail.length} fichiers n’ont pas pu être envoyés.`, 'error');
       else {
         clearTimeout(up.hideT);
         up.hideT = setTimeout(() => { if (!uploading() && up.el) { up.el.remove(); up.q = []; } }, 4000);
       }
     }
 
-    function importZip(file) {
+    /**
+     * Contrôle rapide d'une archive avant l'envoi : null si elle semble utilisable, sinon le problème.
+     * Une archive se termine par un bloc « PK\x05\x06 » (22 octets, plus un commentaire de 64 Ko au plus) :
+     * absent = archive tronquée (téléchargement interrompu). Il donne le nombre d'entrées et la position de
+     * la liste des fichiers (répertoire central), lue pour vérifier qu'il y a au moins un fichier importable.
+     * En cas de doute (ZIP64, données en tête…), rien n'est bloqué : le serveur fait le contrôle complet.
+     */
+    async function zipProblem(file) {
+      const t = new Uint8Array(await file.slice(Math.max(0, file.size - 65557)).arrayBuffer());
+      let e = -1;
+      for (let i = t.length - 22; i >= 0; i--) {
+        if (t[i] === 0x50 && t[i + 1] === 0x4b && t[i + 2] === 5 && t[i + 3] === 6) { e = i; break; }
+      }
+      if (e < 0) return 'Cette archive ZIP est incomplète ou endommagée (téléchargement interrompu ?). Téléchargez-la ou créez-la à nouveau.';
+      const ev = new DataView(t.buffer, e);
+      const count = ev.getUint16(10, true), size = ev.getUint32(12, true), off = ev.getUint32(16, true);
+      if (count === 0) return 'Cette archive ZIP est vide.';
+      if (count === 0xFFFF || off + size > file.size || size > 16e6) return null;
+      // Mêmes règles que le serveur (zip_extract) : dossiers, __MACOSX, .DS_Store, .htaccess… sont ignorés.
+      const cd = new Uint8Array(await file.slice(off, off + size).arrayBuffer()), v = new DataView(cd.buffer), dec = new TextDecoder('latin1');
+      let p = 0, seen = 0;
+      while (p + 46 <= cd.length && v.getUint32(p, true) === 0x02014b50) {
+        const nl = v.getUint16(p + 28, true), name = dec.decode(cd.subarray(p + 46, p + 46 + nl)).replace(/\\/g, '/');
+        const parts = name.split('/').filter(s => s && s !== '.');
+        if (!name.endsWith('/') && parts.length && parts[0] !== '__MACOSX' && !['.DS_Store', 'Thumbs.db', 'desktop.ini'].includes(parts[parts.length - 1])
+          && !parts.some(s => /^\.ht/i.test(s))) return null;
+        p += 46 + nl + v.getUint16(p + 30, true) + v.getUint16(p + 32, true); seen++;
+      }
+      return seen === count ? 'Cette archive ZIP ne contient aucun fichier à importer (seulement des dossiers ou des fichiers système).' : null;
+    }
+
+    async function importZip(file) {
       if (!/\.zip$/i.test(file.name)) { toast('Choisissez un fichier .zip', 'error'); return; }
-      const strip = siteMode || (st.here && st.here.path === st.cwd);
-      enqueue({ file, rel: '', dest: st.cwd, mode: '', zip: true, strip });
+      const bad = await zipProblem(file);
+      if (bad) { toast(bad + ' Rien n’a été importé.', 'error'); return; }
+      const siteRoot = (siteMode && st.cwd === BASE) || (st.here && st.here.path === st.cwd);
+      const strip = siteMode || siteRoot;
+      const dest = st.cwd;
+      let wipe = null;
+      if (siteRoot && !st.results && st.items.length) {
+        // Le site contient déjà des fichiers : mettre à jour (fusion) ou tout remplacer.
+        // Sites publiés dans ses sous-dossiers : « Tout remplacer » les supprime, sauf si le ZIP recrée leur dossier.
+        const nSites = st.items.reduce((n, x) => n + (x.sites || 0), 0);
+        const r = await modal({
+          title: 'Importer « ' + file.name + ' »', icon: 'package',
+          body: `<p class="text-2">Votre site contient déjà des fichiers. Que voulez-vous faire ?</p>
+            <ul class="text-2 small">
+              <li><strong>Mettre à jour</strong> : les fichiers du ZIP remplacent ceux qui portent le même nom ; les autres fichiers du site sont conservés.</li>
+              <li><strong>Tout remplacer</strong> : le contenu actuel du site est remplacé par celui du ZIP. L’ancien contenu est ${cfg.trash ? 'mis à la corbeille (vous pourrez le restaurer)' : '<strong>supprimé définitivement</strong>'}. Si le ZIP est illisible ou trop gros, rien n’est modifié.</li>
+            </ul>${nSites ? `<div class="alert danger">${ic('globe')}<div>Avec « Tout remplacer », ${nSites > 1 ? `les ${nSites} sites publiés dans ses sous-dossiers seront supprimés` : 'le site publié dans un de ses sous-dossiers sera supprimé'} et ne ${nSites > 1 ? 'seront' : 'sera'} plus en ligne, sauf si le ZIP contient de nouveau ${nSites > 1 ? 'leur dossier' : 'son dossier'}.${cfg.trash ? ` Restaurer l’ancien contenu depuis la corbeille ne ${nSites > 1 ? 'les' : 'le'} republie pas.` : ''}</div></div>` : ''}`,
+          actions: [{ label: 'Annuler', cancel: true, variant: 'ghost' },
+            { label: 'Tout remplacer', value: 'replace', variant: cfg.trash ? 'soft' : 'danger' },
+            { label: 'Mettre à jour', value: 'update', variant: 'primary', icon: 'package', autofocus: true }],
+        });
+        if (!r) return;
+        if (r === 'replace') {
+          // Vérifie que c'est bien une archive ZIP (en-tête « PK\x03\x04 ») avant d'envoyer quoi que ce soit.
+          const sig = new Uint8Array(await file.slice(0, 4).arrayBuffer());
+          if (!(sig[0] === 0x50 && sig[1] === 0x4b && sig[2] === 3 && sig[3] === 4)) { toast('Ce fichier n’est pas une archive ZIP valide. Le site n’a pas été modifié.', 'error'); return; }
+          wipe = st.items.map(x => x.path);
+        }
+      }
+      enqueue({ file, rel: '', dest, mode: '', zip: true, strip, wipe });
       pump();
       if (!uploading()) finished();
     }

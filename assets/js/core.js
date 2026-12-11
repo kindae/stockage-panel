@@ -14,7 +14,10 @@
     if (b == null || b === '') return '—';
     const u = ['o', 'Ko', 'Mo', 'Go', 'To']; let i = 0; b = +b;
     while (b >= 1024 && i < 4) { b /= 1024; i++; }
-    return (i ? b.toFixed(b < 10 ? 1 : 0).replace('.', ',') : b) + ' ' + u[i];
+    if (!i) return Math.trunc(b) + ' o';
+    // Même format que human_size() (PHP) : 2 décimales sous 10, sinon 1 ; espace entre les milliers.
+    const [n, d] = b.toFixed(b < 10 ? 2 : 1).split('.');
+    return n.replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ',' + d + ' ' + u[i];
   };
   const fmtDate = t => new Date(t * 1000).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
   const rtf = 'Intl' in window && Intl.RelativeTimeFormat ? new Intl.RelativeTimeFormat('fr', { numeric: 'auto' }) : null;
@@ -50,6 +53,15 @@
     if (type === false || !type) type = 'ok';
     let box = $('#toasts');
     if (!box) { box = document.createElement('div'); box.id = 'toasts'; box.className = 'toasts'; document.body.appendChild(box); }
+    if (box.showPopover) {
+      // Conteneur « popover » : il passe dans la couche supérieure, au-dessus des fenêtres <dialog> ouvertes
+      // (sinon les messages s'affichent sous le fond flou d'une fenêtre). Styles par défaut des popovers neutralisés.
+      if (!box.hasAttribute('popover')) {
+        box.popover = 'manual';
+        Object.assign(box.style, { top: 'auto', right: 'auto', margin: '0', padding: '0', border: '0', background: 'transparent', overflow: 'visible', color: 'inherit', height: 'auto' });
+      }
+      try { if (box.matches(':popover-open')) box.hidePopover(); box.showPopover(); } catch {} // au-dessus de la dernière fenêtre
+    }
     const t = document.createElement('div');
     t.className = 'toast ' + type;
     t.setAttribute('role', type === 'error' ? 'alert' : 'status');
@@ -84,7 +96,10 @@
     if (method === 'GET') {
       for (const k in data) if (data[k] !== undefined && data[k] !== null) params.set(k, data[k]);
     } else {
-      const fd = new FormData(); fd.append('csrf', csrf);
+      // application/x-www-form-urlencoded : contrairement à FormData (multipart), les fins de ligne
+      // du contenu envoyé (éditeur) restent telles quelles. FormData seulement s'il y a un fichier.
+      const hasBlob = Object.values(data).some(v => v instanceof Blob);
+      const fd = hasBlob ? new FormData() : new URLSearchParams(); fd.append('csrf', csrf);
       for (const k in data) {
         const v = data[k];
         if (v === undefined || v === null) continue;
@@ -106,41 +121,55 @@
 
   /* ---------- fenêtres (modales) ---------- */
   /**
-   * Y.modal({ title, icon, body, actions, size, onOpen }) → Promise<valeur du bouton | null>
-   * actions : [{ label, value, variant: 'primary'|'danger'|'ghost'…, icon, cancel: true }]
-   * Les actions « cancel » ferment sans valider le formulaire ; Entrée déclenche la première action non-cancel.
+   * Y.modal({ title, icon, body, actions, size, onOpen, onSubmit }) → Promise<valeur du bouton | null>
+   * actions : [{ label, value, variant: 'primary'|'danger'|'ghost'…, icon, cancel: true, autofocus: true }]
+   * Les actions « cancel » ferment sans valider le formulaire. Entrée dans un champ déclenche l'action
+   * principale (variant « primary », sinon la première action non-cancel) ; autofocus : bouton qui reçoit
+   * le focus à l'ouverture quand la fenêtre n'a pas de champ.
    */
   function modal({ title = '', icon = '', iconHtml = '', body = '', actions, size = '', onOpen, onSubmit } = {}) {
     actions = actions || [{ label: 'Fermer', value: 'close', variant: 'primary' }];
     return new Promise(resolve => {
       const d = document.createElement('dialog');
       d.className = 'modal' + (size ? ' ' + size : '');
-      const btns = actions.map((a, i) => a.cancel
-        ? `<button type="button" class="btn ${a.variant || ''}" data-cancel="${esc(a.value ?? 'cancel')}">${a.icon ? ic(a.icon) : ''}<span>${esc(a.label)}</span></button>`
-        : `<button type="submit" value="${esc(a.value ?? 'ok')}" class="btn ${a.variant || ''}" ${a.id ? `id="${esc(a.id)}"` : ''}>${a.icon ? ic(a.icon) : ''}<span>${esc(a.label)}</span></button>`
+      const submits = actions.filter(a => !a.cancel);
+      const main = submits.find(a => /(^|\s)primary(\s|$)/.test(a.variant || '')) || submits[0];
+      const btns = actions.map(a => a.cancel
+        ? `<button type="button" class="btn ${a.variant || ''}" data-cancel="${esc(a.value ?? 'cancel')}"${a.autofocus ? ' data-autofocus' : ''}>${a.icon ? ic(a.icon) : ''}<span>${esc(a.label)}</span></button>`
+        : `<button type="submit" value="${esc(a.value ?? 'ok')}" class="btn ${a.variant || ''}" ${a.id ? `id="${esc(a.id)}"` : ''}${a === main ? ' data-main' : ''}${a.autofocus ? ' data-autofocus' : ''}>${a.icon ? ic(a.icon) : ''}<span>${esc(a.label)}</span></button>`
       ).join('');
-      d.innerHTML = `<form method="dialog" class="modal-form" novalidate>
+      // Envoi implicite (Entrée dans un champ) : le navigateur utilise le premier bouton « submit » du formulaire.
+      // Un bouton invisible placé en tête porte donc l'action principale quand elle n'est pas la première.
+      const implicit = main && main !== submits[0]
+        ? `<button type="submit" value="${esc(main.value ?? 'ok')}" data-implicit hidden tabindex="-1" aria-hidden="true"></button>` : '';
+      d.innerHTML = `<form method="dialog" class="modal-form" novalidate>${implicit}
         <div class="modal-head">${iconHtml || (icon ? `<span class="ficon k-site">${ic(icon)}</span>` : '')}<h2>${esc(title)}</h2>
           <button type="button" class="btn icon ghost sm modal-x" data-cancel="cancel" aria-label="Fermer">${ic('x')}</button></div>
         <div class="modal-body">${body}</div>
         ${btns ? `<div class="modal-foot">${btns}</div>` : ''}</form>`;
       document.body.appendChild(d);
       const form = d.querySelector('form');
-      let value = null;
+      let value = null, busy = false, downOnBackdrop = false;
+      // Fermeture par clic sur le fond seulement si le clic y a aussi commencé
+      // (une sélection de texte relâchée hors de la fenêtre ne la ferme pas).
+      d.addEventListener('pointerdown', e => { downOnBackdrop = e.target === d; });
       d.addEventListener('click', e => {
         const c = e.target.closest('[data-cancel]');
         if (c) { value = c.dataset.cancel === 'cancel' ? null : c.dataset.cancel; d.close(); }
-        else if (e.target === d) { value = null; d.close(); } // clic sur le fond
+        else if (e.target === d && downOnBackdrop) { value = null; d.close(); } // clic sur le fond
       });
       form.addEventListener('submit', async e => {
-        const sub = e.submitter;
         e.preventDefault();
+        if (busy) return; // nouvelle validation (Entrée) pendant l'opération en cours : ignorée
+        let sub = e.submitter;
+        if (sub && sub.hasAttribute('data-implicit')) sub = form.querySelector('.modal-foot [data-main]') || sub;
         if (sub && sub.formNoValidate !== true && !form.checkValidity()) { form.reportValidity(); return; }
-        const v = sub ? sub.value : (actions.find(a => !a.cancel)?.value ?? 'ok');
+        const v = sub ? sub.value : (main?.value ?? 'ok');
         if (onSubmit) {
-          sub?.classList.add('loading');
-          try { const keep = await onSubmit(v, d); if (keep === false) { sub?.classList.remove('loading'); return; } }
-          catch (err) { sub?.classList.remove('loading'); toast(err.message, 'error'); return; }
+          busy = true; sub?.classList.add('loading');
+          try { const keep = await onSubmit(v, d); if (keep === false) return; }
+          catch (err) { toast(err.message, 'error'); return; }
+          finally { busy = false; sub?.classList.remove('loading'); }
         }
         value = v; d.close();
       });
@@ -148,7 +177,7 @@
       d.addEventListener('close', () => { resolve(value); setTimeout(() => d.remove(), 50); });
       d.showModal();
       const f = d.querySelector('.modal-body [autofocus], .modal-body input:not([type=hidden]):not([readonly]), .modal-body select, .modal-body textarea');
-      if (f) f.focus(); else d.querySelector('.modal-foot button[type=submit]')?.focus();
+      if (f) f.focus(); else (d.querySelector('.modal-foot [data-autofocus]') || d.querySelector('.modal-foot button[type=submit]'))?.focus();
       if (onOpen) onOpen(d);
     });
   }
@@ -226,7 +255,11 @@
   function closeMenu() {
     if (!openMenu) return;
     const { m, anchor, resolve } = openMenu; openMenu = null;
-    anchor.removeAttribute('aria-expanded'); m.remove(); resolve(null);
+    const hadFocus = m.contains(document.activeElement);
+    anchor.removeAttribute('aria-expanded'); m.remove();
+    // Le focus clavier revient sur le bouton qui a ouvert le menu (et non au début de la page).
+    if (hadFocus && anchor.isConnected) anchor.focus({ preventScroll: true });
+    resolve(null);
   }
   document.addEventListener('pointerdown', e => { if (openMenu && !openMenu.m.contains(e.target) && !openMenu.anchor.contains(e.target)) closeMenu(); }, true);
   addEventListener('resize', closeMenu);
@@ -240,7 +273,8 @@
     m.className = 'meter' + (pct >= 90 ? ' danger' : pct >= 70 ? ' warn' : '');
     $('span', m).style.width = pct.toFixed(1) + '%';
     const t = $('.meter-text', box);
-    if (t) t.innerHTML = `<span>${human(used)} sur ${human(quota)}</span><span>${pct.toFixed(1).replace('.', ',')} %</span>`;
+    // Pourcentage arrondi à 0,1 comme quota_bar() (PHP) : « 0 % », « 12,5 % ».
+    if (t) t.innerHTML = `<span>${human(used)} sur ${human(quota)}</span><span>${String(Math.round(pct * 10) / 10).replace('.', ',')} %</span>`;
   }
 
   /* ---------- thème ---------- */
@@ -273,11 +307,21 @@
     }
   }, true);
 
+  /** Ferme la barre latérale (mobile) et rend le focus au bouton « menu » qui l'a ouverte. */
+  function closeSidebar() {
+    if (!document.body.classList.contains('side-open')) return;
+    document.body.classList.remove('side-open');
+    const b = $('[data-sidebar-open]');
+    if (b && b.offsetParent !== null) b.focus({ preventScroll: true });
+  }
   document.addEventListener('click', e => {
+    // Un choix dans un menu <details class="dropdown"> referme le menu.
+    const pick = e.target.closest('.dropdown-menu a, .dropdown-menu button[type=button]');
+    if (pick) pick.closest('details.dropdown')?.removeAttribute('open');
     const cp = e.target.closest('[data-copy]');
     if (cp) { e.preventDefault(); copy(cp.dataset.copy, cp.dataset.copyMsg); return; }
     if (e.target.closest('[data-sidebar-open]')) { document.body.classList.add('side-open'); $('#sidebar a, #sidebar button')?.focus(); return; }
-    if (e.target.closest('[data-sidebar-close]')) { document.body.classList.remove('side-open'); return; }
+    if (e.target.closest('[data-sidebar-close]')) { closeSidebar(); return; }
     const th = e.target.closest('[data-theme-set]');
     if (th) { setTheme(th.dataset.themeSet); return; }
     const rv = e.target.closest('[data-reveal]');
@@ -291,7 +335,7 @@
   });
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') {
-      document.body.classList.remove('side-open');
+      closeSidebar();
       $$('details.dropdown[open]').forEach(d => d.removeAttribute('open'));
     }
   });
