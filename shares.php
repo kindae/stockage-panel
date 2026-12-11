@@ -114,9 +114,9 @@ page_header('Liens partagés', 'shares', ['css' => ['pages.css'], 'js' => ['page
               <div class="dropdown-menu lk-menu">
                 <button type="button" class="lk-copy-sm" data-copy="<?= e($link) ?>" data-copy-msg="Lien copié"><?= icon('copy') ?><span>Copier le lien</span></button>
                 <?php if (!$isDir): ?>
-                <button type="button" data-copy="<?= e($direct) ?>" data-copy-msg="Lien de téléchargement direct copié"><?= icon('download') ?><span>Copier le lien de téléchargement direct</span></button>
+                <button type="button" data-copy="<?= e($direct) ?>" data-copy-msg="Lien de téléchargement direct copié"><?= icon('download') ?><span>Copier le lien de téléchargement</span></button>
                 <?php endif; ?>
-                <button type="button" data-copy="<?= e($view) ?>" data-copy-msg="Lien copié"><?= icon($isDir ? 'globe' : 'eye') ?><span><?= $isDir ? 'Copier le lien de l’aperçu web' : 'Copier le lien d’affichage direct' ?></span></button>
+                <button type="button" data-copy="<?= e($view) ?>" data-copy-msg="Lien copié"><?= icon($isDir ? 'globe' : 'eye') ?><span><?= $isDir ? 'Copier le lien de l’aperçu web' : 'Copier le lien d’affichage' ?></span></button>
                 <a href="<?= e($link) ?>" target="_blank" rel="noopener"><?= icon('external') ?><span>Ouvrir la page</span></a>
                 <hr>
                 <form method="post">
@@ -136,6 +136,6 @@ page_header('Liens partagés', 'shares', ['css' => ['pages.css'], 'js' => ['page
     </tbody>
   </table>
 </div>
-<p class="muted small mt-2"><?= icon('info', 'sm') ?> Le <strong>lien de téléchargement direct</strong> lance le téléchargement sans passer par la page ; le <strong>lien d’affichage direct</strong> affiche le fichier dans le navigateur ou une WebView.</p>
+<p class="muted small mt-2"><?= icon('info', 'sm') ?> Le <strong>lien de téléchargement</strong> (téléchargement direct) lance le téléchargement sans passer par la page ; le <strong>lien d’affichage</strong> (affichage direct) affiche le fichier dans le navigateur ou dans une application.</p>
 <?php endif; ?>
 <?php page_footer();

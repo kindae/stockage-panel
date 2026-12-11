@@ -50,4 +50,26 @@
     $('[data-selclear]', bar)?.addEventListener('click', () => { boxes().forEach(c => (c.checked = false)); sync(); });
     sync();
   });
+
+  /* ---------- menus « ⋯ » (Liens partagés) : toujours entiers à l'écran, même sur un petit téléphone ----------
+   * Le menu est aligné à droite sur son bouton. S'il dépasse à gauche, il est décalé vers la droite ;
+   * s'il est plus large que l'écran, ses libellés passent à la ligne. */
+  const fitMenu = d => {
+    const m = $('.dropdown-menu', d);
+    if (!m) return;
+    const items = $$(':scope > button, :scope > a, :scope > form > button', m);
+    m.style.right = m.style.minWidth = m.style.width = '';
+    items.forEach(i => (i.style.whiteSpace = ''));
+    if (!d.open) return;
+    const room = document.documentElement.clientWidth - 16;
+    if (m.offsetWidth > room) {
+      m.style.minWidth = '0'; m.style.width = room + 'px';
+      items.forEach(i => (i.style.whiteSpace = 'normal'));
+    }
+    const left = m.getBoundingClientRect().left;
+    if (left < 8) m.style.right = Math.floor(left - 8) + 'px';
+  };
+  const drops = $$('details.dropdown');
+  drops.forEach(d => d.addEventListener('toggle', () => fitMenu(d)));
+  if (drops.length) addEventListener('resize', () => drops.forEach(d => { if (d.open) fitMenu(d); }));
 })();

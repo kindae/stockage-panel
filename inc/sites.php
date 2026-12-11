@@ -267,10 +267,14 @@ function site_create(array $owner, string $title, string $slug, string $start = 
         if ($b = site_blocked_overlap((int)$owner['id'], $path)) throw new RuntimeException(site_blocked_error($b, $path, 'publié'));
         if (sites_at_path((int)$owner['id'], $path)) throw new RuntimeException('Ce dossier est déjà publié comme site.');
     } else {
-        $parent = abs_path($root, 'Sites');
-        if (file_exists($parent) && !is_dir($parent)) throw new RuntimeException('Un fichier nommé « Sites » empêche la création du dossier des sites.');
+        // Dossier des nouveaux sites : « Sites », ou « Sites 2 », « Sites 3 »… si « Sites » fait partie
+        // d'un site suspendu par l'administration (rien ne peut plus y être publié).
+        $parentRel = 'Sites';
+        for ($i = 2; $i <= 50 && site_blocked_containing((int)$owner['id'], $parentRel); $i++) $parentRel = 'Sites ' . $i;
+        $parent = abs_path($root, $parentRel);
+        if (file_exists($parent) && !is_dir($parent)) throw new RuntimeException('Un fichier nommé « ' . $parentRel . ' » empêche la création du dossier des sites.');
         $name = is_dir($parent) ? unique_name($parent, $slug) : $slug;
-        $path = 'Sites/' . $name;
+        $path = $parentRel . '/' . $name;
         if ($b = site_blocked_overlap((int)$owner['id'], $path)) throw new RuntimeException(site_blocked_error($b, $path, 'publié'));
         if (!is_dir($parent)) mkdir($parent, 0750, true);
         $abs = $parent . '/' . $name;
@@ -321,13 +325,33 @@ function site_blocked_overlap(int $uid, string $rel): ?array {
 }
 
 /**
- * Site suspendu de ce membre dont le dossier contient $rel (ou est $rel) : ce contenu ne doit être
- * servi nulle part, ni par un autre site publié sur un dossier parent, ni par un lien de partage.
+ * Site suspendu dont relève $rel (fichier ou dossier) : le site publié le plus proche qui le contient
+ * (ou qui est $rel), s'il est suspendu. Ce contenu n'est alors servi nulle part, ni par un site publié
+ * sur un dossier parent, ni par un lien de partage.
+ * Un site publié dans le dossier d'un site suspendu garde son propre état : suspendre un site ne coupe
+ * pas les autres sites qu'il contient (l'administration les suspend un par un si besoin).
  */
 function site_blocked_containing(int $uid, string $rel): ?array {
-    foreach (sites_blocked_of($uid) as $s) {
+    $st = db()->prepare('SELECT * FROM sites WHERE user_id = ?');
+    $st->execute([$uid]);
+    $near = null;
+    foreach ($st->fetchAll() as $s) {
         $p = (string)$s['path'];
-        if ($p === $rel || strpos($rel, $p . '/') === 0) return $s;
+        if ($p !== $rel && strpos($rel, $p . '/') !== 0) continue;
+        $d = strlen($p) - ($near === null ? -1 : strlen((string)$near['path']));
+        if ($d > 0 || ($d === 0 && $s['blocked'])) $near = $s;
+    }
+    return $near !== null && $near['blocked'] ? $near : null;
+}
+
+/**
+ * Contenu suspendu accessible depuis $rel : $rel relève d'un site suspendu (voir site_blocked_containing)
+ * ou c'est un dossier qui contient un site suspendu. Sert à refuser un nouveau lien de partage.
+ */
+function site_blocked_reach(int $uid, string $rel): ?array {
+    if ($b = site_blocked_containing($uid, $rel)) return $b;
+    foreach (sites_blocked_of($uid) as $s) {
+        if ($rel === '' || strpos((string)$s['path'], $rel . '/') === 0) return $s;
     }
     return null;
 }
@@ -389,7 +413,7 @@ function site_delete(array $site, bool $withFiles, ?int $by = null, array $neste
         $missing = array_filter($nested, fn($s) => !in_array((int)$s['id'], $okIds, true));
         if ($missing) {
             throw new RuntimeException('Le dossier de ce site contient ' . (count($nested) > 1 ? 'd’autres sites publiés : ' : 'un autre site publié : ')
-                . sites_list_label($nested) . '. Rechargez la page pour confirmer aussi leur suppression.');
+                . sites_list_label($nested) . '. Rechargez la page pour confirmer aussi ' . (count($nested) > 1 ? 'leur' : 'sa') . ' suppression.');
         }
         trash_put($owner, $site['path'], $by);
         shares_deleted((int)$owner['id'], $site['path']);
@@ -547,7 +571,7 @@ function site_send(array $site, string $abs, int $status = 200): void {
 function site_server_code_page(string $name): void {
     $hint = strtolower($name) === 'index.php'
         ? 'renommez votre page d’accueil en <b>index.html</b>.'
-        : 'les fichiers PHP ne sont pas exécutés ici ; utilisez des pages <b>.html</b> et du JavaScript.';
+        : 'le code serveur (PHP, Python, CGI…) n’est pas exécuté ici ; utilisez des pages <b>.html</b> et du JavaScript.';
     site_page(403, 'Code serveur non pris en charge',
         'Le fichier « ' . $name . ' » ne peut pas être exécuté : cet hébergement accepte uniquement les sites statiques (HTML, CSS, JavaScript, images…).',
         '<small>Propriétaire du site : ' . $hint . '</small>');
@@ -592,7 +616,8 @@ function site_handle(string $slug, ?string $rel, string $prefix): void {
     $ownerRoot = user_root(['folder' => $site['folder']]);
     $serve = function (string $file, int $status = 200) use ($site, $ownerRoot) {
         if (in_array(strtolower(pathinfo($file, PATHINFO_EXTENSION)), SITE_SERVER_EXT, true)) site_server_code_page(basename($file));
-        // Fichier situé dans le dossier d'un site suspendu (ce site est publié sur un dossier parent) : jamais servi.
+        // Fichier d'un site suspendu publié dans un sous-dossier de ce site : jamais servi par ce site parent.
+        // (Ce site suspendu est refusé plus haut ; un site suspendu qui CONTIENT ce site ne le coupe pas.)
         if (site_blocked_containing((int)$site['user_id'], ltrim(substr($file, strlen($ownerRoot)), '/'))) {
             site_page(403, 'Contenu suspendu', 'Ce contenu a été suspendu par l’administration.');
         }

@@ -814,27 +814,42 @@
         </details>`;
         return h;
       };
-      let box = null, dirty = false, saving = null;
+      // edits : nombre de modifications des options ; permet de savoir si l'on a tapé pendant un enregistrement.
+      let box = null, dirty = false, saving = null, edits = 0;
+      /** Valeurs actuelles des champs d'options. */
+      const optVals = () => {
+        const o = {};
+        $$('[data-o]', box).forEach(i => (o[i.dataset.o] = i.type === 'checkbox' ? i.checked : i.value));
+        return o;
+      };
       /** Enregistre les options saisies (lève une erreur en cas d'échec). */
       const saveOpts = () => {
         if (saving) return saving;
         const v = k => $(`[data-o=${k}]`, box), sv = $('[data-saveopts]', box);
+        const sent = optVals(), n = edits;
         sv?.classList.add('loading');
         saving = api('share_options', {
           path, note: v('note').value, expires_at: v('expires_at').value, max_downloads: v('max_downloads').value.trim(), password: v('password').value,
           remove_password: v('remove_password')?.checked ? 1 : 0, reset_counter: v('reset_counter')?.checked ? 1 : 0, disabled: v('disabled').checked ? 1 : 0,
-        }).then(res => { j = res; dirty = false; rerender(false); toast('Options du lien enregistrées'); })
-          .finally(() => { saving = null; sv?.classList.remove('loading'); });
+        }).then(res => {
+          j = res;
+          // Ce qui a été modifié pendant l'enregistrement reste dans les champs (et reste à enregistrer) ;
+          // le reste reprend les valeurs du serveur.
+          const now = optVals(), later = {};
+          if (edits !== n) Object.keys(now).forEach(k => { if (now[k] !== sent[k]) later[k] = now[k]; });
+          dirty = Object.keys(later).length > 0;
+          rerender(later);
+          toast('Options du lien enregistrées');
+        }).finally(() => { saving = null; sv?.classList.remove('loading'); });
         return saving;
       };
-      /** Réaffiche le contenu ; keep : conserve les options en cours de saisie (changement d'onglet). */
-      const rerender = (keep = true) => {
-        const open = $('.share-opts', box)?.open, vals = {};
+      /** Réaffiche le contenu ; keep : valeurs à remettre dans les champs (par défaut toutes : changement d'onglet). */
+      const rerender = (keep = optVals()) => {
+        const open = $('.share-opts', box)?.open;
         const focused = box.contains(document.activeElement) ? document.activeElement.dataset.o : null;
-        if (keep) $$('[data-o]', box).forEach(i => (vals[i.dataset.o] = i.type === 'checkbox' ? i.checked : i.value));
         box.innerHTML = render();
         if (open) $('.share-opts', box).open = true;
-        if (keep) $$('[data-o]', box).forEach(i => { if (i.dataset.o in vals) i[i.type === 'checkbox' ? 'checked' : 'value'] = vals[i.dataset.o]; });
+        $$('[data-o]', box).forEach(i => { if (i.dataset.o in keep) i[i.type === 'checkbox' ? 'checked' : 'value'] = keep[i.dataset.o]; });
         if (focused) $(`[data-o=${focused}]`, box)?.focus();
       };
       const r = await modal({
@@ -844,7 +859,7 @@
         actions: [{ label: 'Supprimer le lien', value: 'unshare', variant: 'ghost danger', icon: 'trash', cancel: true }, { label: 'Terminé', value: 'ok', variant: 'primary' }],
         onOpen: d => {
           box = $('[data-sharebody]', d);
-          const mark = e => { if (e.target.closest('[data-o]')) dirty = true; };
+          const mark = e => { if (e.target.closest('[data-o]')) { dirty = true; edits++; } };
           box.addEventListener('input', mark);
           box.addEventListener('change', mark);
           // Entrée dans un champ des options : enregistre les options (la fenêtre reste ouverte).
@@ -860,14 +875,19 @@
             if (c) { Y.copy(c.parentElement.querySelector('input').value, 'Lien copié'); return; }
             if (e.target.closest('[data-plus7]')) {
               const dt = new Date(Date.now() + 7 * 864e5); dt.setMinutes(dt.getMinutes() - dt.getTimezoneOffset());
-              $('[data-o=expires_at]', box).value = dt.toISOString().slice(0, 16); dirty = true; return;
+              $('[data-o=expires_at]', box).value = dt.toISOString().slice(0, 16); dirty = true; edits++; return;
             }
             if (e.target.closest('[data-saveopts]')) saveOpts().catch(err => toast(err.message, 'error'));
           });
           setTimeout(() => { const i = $('[data-link]', box); i?.focus(); i?.select(); }, 30);
         },
-        // « Terminé » : les options saisies mais pas encore enregistrées le sont avant de fermer.
-        onSubmit: async v => { if (v === 'ok' && (dirty || saving)) await saveOpts(); },
+        // « Terminé » : attend l'enregistrement en cours, puis enregistre ce qui a été saisi depuis.
+        // Si l'enregistrement en cours échoue (erreur déjà affichée), la fenêtre reste ouverte.
+        onSubmit: async v => {
+          if (v !== 'ok') return;
+          if (saving) { try { await saving; } catch { return false; } }
+          if (dirty) await saveOpts();
+        },
       });
       let removed = false;
       if (r === 'unshare') {
@@ -1163,9 +1183,11 @@
           if (ok && x.zip) {
             x.extracting = true; paint(x);
             try {
-              // « Tout remplacer » : l'ancien contenu part (corbeille) une fois l'archive bien reçue, juste avant l'extraction.
-              if (x.wipe && x.wipe.length) await api('delete', { paths: x.wipe.filter(p => p !== x.result.path) });
-              const j = await api('unzip', { path: x.result.path, dest: x.dest, strip: x.strip ? 1 : 0, delete: 1 });
+              // « Tout remplacer » : rien n'est effacé ici. Le serveur ne met l'ancien contenu (wipe) à la corbeille
+              // qu'après avoir ouvert l'archive et vérifié le quota : un ZIP endommagé ne vide pas le site.
+              const o = { path: x.result.path, dest: x.dest, strip: x.strip ? 1 : 0, delete: 1 };
+              if (x.wipe && x.wipe.length) o.wipe = x.wipe.filter(p => p !== x.result.path);
+              const j = await api('unzip', o);
               x.note = plural(j.files, 'fichier extrait', 'fichiers extraits') + (j.skipped && j.skipped.length ? ` (${j.skipped.length} ignoré${j.skipped.length > 1 ? 's' : ''})` : '');
               x.unzipped = j;
             } catch (e) { ok = false; x.error = e.message; }
@@ -1226,16 +1248,52 @@
         const sel = done.filter(x => x.dest === st.cwd && !x.rel && !x.zip && x.result).map(x => x.result.path);
         const tops = [...new Set(done.filter(x => x.dest === st.cwd && x.rel).map(x => join(st.cwd, x.rel.split('/')[0])))];
         if (st.results) runSearch(); else reload({ flash: [...sel, ...tops].length ? [...sel, ...tops] : null });
+      } else if (fail.some(x => x.zip && x.result)) {
+        // ZIP bien reçu mais extraction refusée ou interrompue : la liste est rechargée pour refléter le disque.
+        if (st.results) runSearch(); else reload();
       }
-      if (fail.length) toast(fail.length === 1 ? `« ${fail[0].file.name} » n’a pas pu être envoyé : ${fail[0].error}` : `${fail.length} fichiers n’ont pas pu être envoyés.`, 'error');
+      if (fail.length) toast(fail.length === 1 ? `« ${fail[0].file.name} » n’a pas pu être ${fail[0].zip ? 'importé' : 'envoyé'} : ${fail[0].error}` : `${fail.length} fichiers n’ont pas pu être envoyés.`, 'error');
       else {
         clearTimeout(up.hideT);
         up.hideT = setTimeout(() => { if (!uploading() && up.el) { up.el.remove(); up.q = []; } }, 4000);
       }
     }
 
+    /**
+     * Contrôle rapide d'une archive avant l'envoi : null si elle semble utilisable, sinon le problème.
+     * Une archive se termine par un bloc « PK\x05\x06 » (22 octets, plus un commentaire de 64 Ko au plus) :
+     * absent = archive tronquée (téléchargement interrompu). Il donne le nombre d'entrées et la position de
+     * la liste des fichiers (répertoire central), lue pour vérifier qu'il y a au moins un fichier importable.
+     * En cas de doute (ZIP64, données en tête…), rien n'est bloqué : le serveur fait le contrôle complet.
+     */
+    async function zipProblem(file) {
+      const t = new Uint8Array(await file.slice(Math.max(0, file.size - 65557)).arrayBuffer());
+      let e = -1;
+      for (let i = t.length - 22; i >= 0; i--) {
+        if (t[i] === 0x50 && t[i + 1] === 0x4b && t[i + 2] === 5 && t[i + 3] === 6) { e = i; break; }
+      }
+      if (e < 0) return 'Cette archive ZIP est incomplète ou endommagée (téléchargement interrompu ?). Téléchargez-la ou créez-la à nouveau.';
+      const ev = new DataView(t.buffer, e);
+      const count = ev.getUint16(10, true), size = ev.getUint32(12, true), off = ev.getUint32(16, true);
+      if (count === 0) return 'Cette archive ZIP est vide.';
+      if (count === 0xFFFF || off + size > file.size || size > 16e6) return null;
+      // Mêmes règles que le serveur (zip_extract) : dossiers, __MACOSX, .DS_Store, .htaccess… sont ignorés.
+      const cd = new Uint8Array(await file.slice(off, off + size).arrayBuffer()), v = new DataView(cd.buffer), dec = new TextDecoder('latin1');
+      let p = 0, seen = 0;
+      while (p + 46 <= cd.length && v.getUint32(p, true) === 0x02014b50) {
+        const nl = v.getUint16(p + 28, true), name = dec.decode(cd.subarray(p + 46, p + 46 + nl)).replace(/\\/g, '/');
+        const parts = name.split('/').filter(s => s && s !== '.');
+        if (!name.endsWith('/') && parts.length && parts[0] !== '__MACOSX' && !['.DS_Store', 'Thumbs.db', 'desktop.ini'].includes(parts[parts.length - 1])
+          && !parts.some(s => /^\.ht/i.test(s))) return null;
+        p += 46 + nl + v.getUint16(p + 30, true) + v.getUint16(p + 32, true); seen++;
+      }
+      return seen === count ? 'Cette archive ZIP ne contient aucun fichier à importer (seulement des dossiers ou des fichiers système).' : null;
+    }
+
     async function importZip(file) {
       if (!/\.zip$/i.test(file.name)) { toast('Choisissez un fichier .zip', 'error'); return; }
+      const bad = await zipProblem(file);
+      if (bad) { toast(bad + ' Rien n’a été importé.', 'error'); return; }
       const siteRoot = (siteMode && st.cwd === BASE) || (st.here && st.here.path === st.cwd);
       const strip = siteMode || siteRoot;
       const dest = st.cwd;
@@ -1247,7 +1305,7 @@
           body: `<p class="text-2">Votre site contient déjà des fichiers. Que voulez-vous faire ?</p>
             <ul class="text-2 small">
               <li><strong>Mettre à jour</strong> : les fichiers du ZIP remplacent ceux qui portent le même nom ; les autres fichiers du site sont conservés.</li>
-              <li><strong>Tout remplacer</strong> : le contenu actuel du site est d’abord ${cfg.trash ? 'mis à la corbeille (vous pourrez le restaurer)' : '<strong>supprimé définitivement</strong>'}, puis le ZIP est importé.</li>
+              <li><strong>Tout remplacer</strong> : le contenu actuel du site est remplacé par celui du ZIP. L’ancien contenu est ${cfg.trash ? 'mis à la corbeille (vous pourrez le restaurer)' : '<strong>supprimé définitivement</strong>'}. Si le ZIP est illisible ou trop gros, rien n’est modifié.</li>
             </ul>`,
           actions: [{ label: 'Annuler', cancel: true, variant: 'ghost' },
             { label: 'Tout remplacer', value: 'replace', variant: cfg.trash ? 'soft' : 'danger' },
@@ -1255,9 +1313,9 @@
         });
         if (!r) return;
         if (r === 'replace') {
-          // Vérifie que c'est bien une archive ZIP avant d'effacer quoi que ce soit.
+          // Vérifie que c'est bien une archive ZIP (en-tête « PK\x03\x04 ») avant d'envoyer quoi que ce soit.
           const sig = new Uint8Array(await file.slice(0, 4).arrayBuffer());
-          if (!(sig[0] === 0x50 && sig[1] === 0x4b && (sig[2] === 3 || sig[2] === 5))) { toast('Ce fichier n’est pas une archive ZIP valide.', 'error'); return; }
+          if (!(sig[0] === 0x50 && sig[1] === 0x4b && sig[2] === 3 && sig[3] === 4)) { toast('Ce fichier n’est pas une archive ZIP valide. Le site n’a pas été modifié.', 'error'); return; }
           wipe = st.items.map(x => x.path);
         }
       }

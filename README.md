@@ -46,8 +46,10 @@ navigation latérale simple, adaptée au téléphone, sans emoji ni dépendance 
   service workers désactivés).
 - L’administration fixe le nombre maximum de sites par membre, peut désactiver la
   fonctionnalité et **suspendre** un site (contenu abusif). Le propriétaire d’un site suspendu
-  ne peut plus le modifier, le supprimer ni le republier, ni déplacer, copier ou supprimer ses
-  fichiers : seule l’administration peut le rétablir ou le supprimer.
+  ne peut plus le modifier, le supprimer ni le republier, ni déplacer, copier, supprimer ou
+  partager ses fichiers : seule l’administration peut le rétablir ou le supprimer. Son contenu
+  n’est plus diffusé nulle part (ni par un site publié sur un dossier parent, ni par un lien de
+  partage, ZIP compris). Les autres sites publiés dans son dossier ne sont pas suspendus avec lui.
 
 ## Fonctionnalités
 

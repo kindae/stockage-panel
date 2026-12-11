@@ -193,6 +193,9 @@ try {
         if (!file_exists($abs)) throw new RuntimeException('Élément introuvable.');
         $share = share_find($owner, $rel);
         if (!$share) {
+            // Pas de nouveau lien vers le contenu d'un site suspendu (ni vers un dossier qui le contient).
+            // Un lien existant reste consultable ici (son état « suspendu » est indiqué) pour être supprimé.
+            if ($guardBlocked && ($b = site_blocked_reach((int)$owner['id'], $rel))) throw new RuntimeException(site_blocked_error($b, $rel, 'partagé'));
             db()->prepare('INSERT INTO shares(token, user_id, path, is_dir) VALUES(?,?,?,?)')
                 ->execute([random_token(9), $owner['id'], $rel, is_dir($abs) ? 1 : 0]);
             log_action('share', $owner['folder'] . '/' . $rel);
@@ -287,12 +290,30 @@ try {
             if (!valid_name($base)) $base = 'archive';
             $dest = ltrim($parent . '/' . unique_name(abs_path($root, $parent), $base), '/');
         }
+        // « wipe » (« Tout remplacer ») : éléments du dossier de destination à mettre à la corbeille avant
+        // l'extraction. zip_extract() ne les efface qu'une fois le quota vérifié : si l'archive ne tient pas,
+        // le site garde son contenu.
+        $wipe = [];
+        foreach ((array)($_POST['wipe'] ?? []) as $w) {
+            if (!is_string($w)) continue;
+            $w = clean_rel($w);
+            if ($w === '' || $w === $rel) continue;
+            if (strpos($rel, $w . '/') === 0) throw new RuntimeException('L’archive ne peut pas faire partie des éléments remplacés.');
+            $checkBlocked($w, 'remplacé');
+            $wipe[] = $w;
+        }
+        $onWipe = function (string $w) use ($owner, $me): void {
+            trash_put($owner, $w, (int)$me['id']);
+            shares_deleted((int)$owner['id'], $w);
+            sites_deleted((int)$owner['id'], $w);
+            log_action(trash_enabled() ? 'trash' : 'delete', $owner['folder'] . '/' . $w);
+        };
         @set_time_limit(0);
         // « delete » : archive tout juste envoyée pour être importée. Elle ne compte pas dans le quota
         // (elle va disparaître) et elle est retirée même si l'extraction échoue (sinon elle resterait publiée).
         $del = !empty($_POST['delete']);
         try {
-            $r = zip_extract($owner, $abs, $dest, !empty($_POST['strip']), $del ? (int)filesize($abs) : 0);
+            $r = zip_extract($owner, $abs, $dest, !empty($_POST['strip']), $del ? (int)filesize($abs) : 0, $wipe, $onWipe);
         } finally {
             if ($del) @unlink($abs);
         }

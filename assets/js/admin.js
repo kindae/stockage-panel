@@ -29,9 +29,11 @@
       const words = fold(q ? q.value : '').split(/\s+/).filter(Boolean);
       const paged = step > 0 && !words.length && !selects.some(s => s.value);
       let shown = 0, matched = 0;
+      // « @identifiant » complet désigne exactement ce membre (« @bob » ne correspond pas à « @bobby »).
+      // Un début d'identifiant (« @ali ») ou un domaine (« @gmail.com ») reste une recherche partielle.
+      const exact = new Set(words.filter(w => w.length > 1 && w[0] === '@' && items.some(i => i.words.includes(w))));
       items.forEach(({ el, text, words: own }) => {
-        // « @identifiant » désigne exactement ce membre (« @bob » ne correspond pas à « @bobby »).
-        let ok = words.every(w => (w.length > 1 && w[0] === '@' ? own.includes(w) : text.includes(w)));
+        let ok = words.every(w => (exact.has(w) ? own.includes(w) : text.includes(w)));
         selects.forEach(s => {
           if (ok && s.value) ok = (el.dataset[s.dataset.filterAttr] || '').split(/\s+/).includes(s.value);
         });

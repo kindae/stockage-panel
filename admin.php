@@ -729,19 +729,23 @@ page_header('Administration', 'admin', ['css' => ['admin.css'], 'js' => ['admin.
             <td class="nowrap"><?= e(fmt_dt($s['created_at'], 'd/m/Y')) ?></td>
             <td class="acts">
               <a class="btn sm icon" href="<?= e($surl) ?>" target="_blank" rel="noopener" title="Ouvrir le site" aria-label="Ouvrir le site <?= e($s['title']) ?>"><?= icon('external') ?></a>
-              <?php if ($canSite): ?>
+              <?php if ($canSite):
+                // Sites du même membre publiés dans un sous-dossier : supprimés avec ses fichiers (listés dans la
+                // confirmation de suppression) ; une suspension ne les touche pas (précisé dans sa confirmation).
+                $nested = array_values(array_filter($sites, fn($o) => (int)$o['user_id'] === (int)$s['user_id'] && (int)$o['id'] !== (int)$s['id']
+                    && ($o['path'] === $s['path'] || strpos($o['path'], $s['path'] . '/') === 0)));
+                $free = array_values(array_filter($nested, fn($o) => !$o['blocked'])); ?>
               <form method="post" class="inline"><?= csrf_field() ?><input type="hidden" name="do" value="site_block"><input type="hidden" name="id" value="<?= (int)$s['id'] ?>"><input type="hidden" name="tab" value="sites">
                 <?php if ($s['blocked']): ?>
                   <input type="hidden" name="block" value="0">
                   <button class="btn sm icon" title="Rétablir le site" aria-label="Rétablir le site <?= e($s['title']) ?>"><?= icon('play') ?></button>
                 <?php else: ?>
                   <input type="hidden" name="block" value="1">
-                  <button class="btn sm icon" title="Suspendre le site" aria-label="Suspendre le site <?= e($s['title']) ?>" data-confirm-title="Suspendre ce site ?" data-confirm="Suspendre le site « <?= e($s['title']) ?> » ? Il ne sera plus accessible au public et son propriétaire ne pourra pas le remettre en ligne." data-confirm-ok="Suspendre"><?= icon('pause') ?></button>
+                  <button class="btn sm icon" title="Suspendre le site" aria-label="Suspendre le site <?= e($s['title']) ?>" data-confirm-title="Suspendre ce site ?" data-confirm="Suspendre le site « <?= e($s['title']) ?> » ? Il ne sera plus accessible au public et son propriétaire ne pourra pas le remettre en ligne.<?= $free ? ' ' . e(count($free) > 1
+                    ? 'Les sites publiés dans son dossier ne sont pas suspendus avec lui : ' . sites_list_label($free) . ' (suspendez-les séparément si besoin).'
+                    : 'Le site publié dans son dossier n’est pas suspendu avec lui : ' . sites_list_label($free) . ' (suspendez-le séparément si besoin).') : '' ?>" data-confirm-ok="Suspendre"><?= icon('pause') ?></button>
                 <?php endif; ?>
               </form>
-              <?php // Sites du même membre publiés dans un sous-dossier : supprimés avec ses fichiers, donc listés dans la confirmation.
-                $nested = array_values(array_filter($sites, fn($o) => (int)$o['user_id'] === (int)$s['user_id'] && (int)$o['id'] !== (int)$s['id']
-                    && ($o['path'] === $s['path'] || strpos($o['path'], $s['path'] . '/') === 0))); ?>
               <form method="post" class="inline"><?= csrf_field() ?><input type="hidden" name="do" value="site_delete"><input type="hidden" name="id" value="<?= (int)$s['id'] ?>"><input type="hidden" name="tab" value="sites">
                 <input type="hidden" name="nested_ok" value="<?= e(implode(',', array_map(fn($o) => (int)$o['id'], $nested))) ?>">
                 <button class="btn sm icon danger" aria-label="Supprimer le site <?= e($s['title']) ?>" title="Supprimer" data-confirm-title="Supprimer ce site ?"

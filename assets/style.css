@@ -126,6 +126,7 @@ hr{border:0;border-top:1px solid var(--border);margin:1.2rem 0}
 .back:hover{color:var(--text);text-decoration:none}
 .section-title{display:flex;align-items:center;gap:.5rem;font-size:1.02rem;margin:0 0 .9rem}
 .section-title .ic{color:var(--muted)}
+.section-title.mt-2{margin-top:1rem}.section-title.mt-3{margin-top:1.5rem} /* les utilitaires l'emportent sur la marge du titre */
 
 /* =====================================================================
    Mise en page « auth » : connexion, inscription…
@@ -329,7 +330,8 @@ table{width:100%;border-collapse:collapse}
 .card.flush .table th:last-child,.card.flush .table td:last-child{padding-right:1.35rem}
 td.acts,.table td.acts{white-space:nowrap;text-align:right}
 td.acts>*,td.acts form>*{margin-left:.2rem}
-tr.inactive{opacity:.6}
+/* ligne désactivée : on estompe les cellules, pas la ligne entière, pour que le menu ⋯ (cellule .acts) reste opaque et passe au-dessus des lignes suivantes */
+tr.inactive>td:not(.acts){opacity:.6}
 .cell-main{display:flex;align-items:center;gap:.75rem;min-width:0}
 .cell-main .cell-text{display:flex;flex-direction:column;min-width:0}
 .cell-main .cell-text strong{font-weight:600;overflow:hidden;text-overflow:ellipsis}
@@ -669,7 +671,11 @@ dialog::backdrop{background:var(--overlay);backdrop-filter:blur(3px);-webkit-bac
   .fm-sitebar-url{display:none}
   .fm-acts .btn.hide-xs{display:none}
   .fm-grid{grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:.7rem;padding:.7rem}
-  .fm-search{order:5;max-width:none;flex-basis:100%}
+  /* recherche en 2e ligne, avec les boutons qui la suivent dans le code : ordre visuel = ordre clavier */
+  .fm-toolbar::after{content:"";order:1;flex:0 0 100%;height:0}
+  .fm-search,.fm-search~*{order:2}
+  .fm-search{flex:1 1 8rem;min-width:0;max-width:none}
+  .fm-search~.spacer{display:none}
   .modal-foot{padding:.8rem 1rem 1rem}
   .modal-foot .btn{flex:1}
   .modal-body,.modal-head{padding-left:1rem;padding-right:1rem}

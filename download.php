@@ -15,5 +15,6 @@ try {
     $abs = abs_path($root, $rel);
 } catch (RuntimeException $e) { http_response_code(400); exit($e->getMessage()); }
 
-if (is_dir($abs)) send_zip($abs, $rel === '' ? $owner['folder'] : basename($rel));
+// Propriétaire ou personnel connecté : tout le dossier, y compris le contenu d'un site suspendu.
+if (is_dir($abs)) send_zip($abs, $rel === '' ? $owner['folder'] : basename($rel), true);
 send_file($abs, !empty($_GET['dl']));

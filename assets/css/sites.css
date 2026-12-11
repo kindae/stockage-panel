@@ -99,8 +99,16 @@
 .site-main,.site-side{display:flex;flex-direction:column;gap:1.2rem;min-width:0}
 .site-main>.card+.card,.site-side>.card+.card{margin-top:0}
 .site-files .card-sub{margin-bottom:1.1rem}
-/* colonne des fichiers étroite : la recherche passe sur sa propre ligne, sous les boutons */
-.site-files .fm-search{order:5;flex:1 1 100%;max-width:none}
+/* Colonne des fichiers étroite : la recherche commence une nouvelle ligne, sous les boutons.
+   Le saut de ligne (::after) se place juste avant la recherche et ce qui la suit dans le code,
+   sans rien inverser : l'ordre à l'écran reste celui de la touche Tab.
+   Les marges du bas remplacent l'écart entre lignes, que le saut de ligne doublerait. */
+.site-files .fm-toolbar{row-gap:0;margin-bottom:.45rem}
+.site-files .fm-toolbar>*{margin-bottom:.55rem}
+.site-files .fm-toolbar::after{content:"";order:1;flex:0 0 100%;height:0}
+.site-files .fm-search,.site-files .fm-search~*{order:2}
+.site-files .fm-search{flex:1 1 9rem;min-width:0;max-width:none} /* 9rem : texte indicatif « Rechercher… » lisible en entier */
+.site-files .fm-search~.spacer{display:none}
 .site-files{grid-area:files}.site-settings-card{grid-area:settings}.site-preview-card{grid-area:preview}
 .site-stats{grid-area:stats}.site-tips{grid-area:tips}.site-delete{grid-area:danger}
 

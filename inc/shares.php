@@ -3,6 +3,10 @@
 
 /** Raison du blocage d'un lien, ou null s'il est utilisable. */
 function share_block_reason(array $s): ?string {
+    // Contenu d'un site suspendu par l'administration : le lien entier est coupé (page, lecture directe, ZIP).
+    if (isset($s['user_id'], $s['path']) && site_blocked_containing((int)$s['user_id'], (string)$s['path'])) {
+        return 'Ce contenu a été suspendu par l’administration.';
+    }
     if (!empty($s['disabled'])) return 'Ce lien a été désactivé par son propriétaire.';
     if (!empty($s['expires_at']) && is_past($s['expires_at'])) return 'Ce lien a expiré.';
     if ($s['max_downloads'] !== null && $s['max_downloads'] !== '' && (int)$s['downloads'] >= (int)$s['max_downloads']) {
@@ -40,6 +44,7 @@ function share_with_key(array $s, string $url): string {
 /** Description courte de l'état d'un lien (pour les listes). */
 function share_status_badges(array $s): array {
     $b = [];
+    if (isset($s['user_id'], $s['path']) && site_blocked_containing((int)$s['user_id'], (string)$s['path'])) $b[] = ['danger', 'contenu suspendu'];
     if (!empty($s['disabled'])) $b[] = ['danger', 'désactivé'];
     if (!empty($s['expires_at'])) $b[] = is_past($s['expires_at']) ? ['danger', 'expiré'] : ['', 'expire le ' . fmt_dt($s['expires_at'])];
     if (!empty($s['password_hash'])) $b[] = ['', 'mot de passe'];

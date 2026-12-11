@@ -103,7 +103,8 @@
 .lk-mini .ic{width:13px;height:13px;margin-right:.25rem;vertical-align:-.15em}
 .lk-mini span+span{margin-left:.8rem}
 tr.inactive .ficon{filter:grayscale(1)}
-tr.inactive{opacity:.72}
+/* seules les cellules sont estompées : un opacity sur la ligne rendrait le menu ⋯ translucide et le placerait sous les lignes suivantes */
+tr.inactive>td:not(.acts){opacity:.72}
 
 /* ---------- corbeille ---------- */
 .trash-card .table th.chk,.trash-card .table td.chk{width:46px;padding-right:0}
