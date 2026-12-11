@@ -53,12 +53,13 @@
 
   /* ---------- menus « ⋯ » (Liens partagés) : toujours entiers à l'écran, même sur un petit téléphone ----------
    * Le menu est aligné à droite sur son bouton. S'il dépasse à gauche, il est décalé vers la droite ;
-   * s'il est plus large que l'écran, ses libellés passent à la ligne. */
+   * s'il est plus large que l'écran, ses libellés passent à la ligne. S'il dépasse en bas (dernières lignes),
+   * il s'ouvre au-dessus du bouton, ou, faute de place, la page défile pour le montrer en entier. */
   const fitMenu = d => {
     const m = $('.dropdown-menu', d);
     if (!m) return;
     const items = $$(':scope > button, :scope > a, :scope > form > button', m);
-    m.style.right = m.style.minWidth = m.style.width = '';
+    m.style.right = m.style.minWidth = m.style.width = m.style.top = m.style.bottom = '';
     items.forEach(i => (i.style.whiteSpace = ''));
     if (!d.open) return;
     const room = document.documentElement.clientWidth - 16;
@@ -68,6 +69,11 @@
     }
     const left = m.getBoundingClientRect().left;
     if (left < 8) m.style.right = Math.floor(left - 8) + 'px';
+    const r = m.getBoundingClientRect(), s = $('summary', d).getBoundingClientRect();
+    if (r.bottom > innerHeight - 8) {
+      if (s.top - r.height - 6 >= 8) { m.style.top = 'auto'; m.style.bottom = 'calc(100% + 6px)'; }
+      else m.scrollIntoView({ block: 'nearest' });
+    }
   };
   const drops = $$('details.dropdown');
   drops.forEach(d => d.addEventListener('toggle', () => fitMenu(d)));

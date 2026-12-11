@@ -40,6 +40,7 @@ try {
         $rel = clean_rel($_GET['path'] ?? '');
         $abs = abs_path($root, $rel);
         if (!is_dir($abs)) json_out(['ok' => false, 'error' => 'Dossier introuvable.'], 404);
+        zip_temp_cleanup($abs); // restes d'un import ZIP interrompu (plus de 6 h)
         $items = decorate_items($owner, list_dir($abs), $rel);
         // Site publié qui contient ce dossier (le plus proche), pour « Voir sur le site ».
         $here = null;
@@ -282,40 +283,64 @@ try {
         $rel = clean_rel($_POST['path'] ?? '');
         $abs = abs_path($root, $rel);
         if (!is_file($abs) || strtolower(pathinfo($abs, PATHINFO_EXTENSION)) !== 'zip') throw new RuntimeException('Choisissez un fichier .zip.');
-        $parent = dirname($rel) === '.' ? '' : dirname($rel);
-        if (isset($_POST['dest'])) {
-            $dest = clean_rel((string)$_POST['dest']);
-        } else {
-            $base = pathinfo($rel, PATHINFO_FILENAME);
-            if (!valid_name($base)) $base = 'archive';
-            $dest = ltrim($parent . '/' . unique_name(abs_path($root, $parent), $base), '/');
-        }
-        // « wipe » (« Tout remplacer ») : éléments du dossier de destination à mettre à la corbeille avant
-        // l'extraction. zip_extract() ne les efface qu'une fois le quota vérifié : si l'archive ne tient pas,
-        // le site garde son contenu.
-        $wipe = [];
-        foreach ((array)($_POST['wipe'] ?? []) as $w) {
-            if (!is_string($w)) continue;
-            $w = clean_rel($w);
-            if ($w === '' || $w === $rel) continue;
-            if (strpos($rel, $w . '/') === 0) throw new RuntimeException('L’archive ne peut pas faire partie des éléments remplacés.');
-            $checkBlocked($w, 'remplacé');
-            $wipe[] = $w;
-        }
-        $onWipe = function (string $w) use ($owner, $me): void {
-            trash_put($owner, $w, (int)$me['id']);
-            shares_deleted((int)$owner['id'], $w);
-            sites_deleted((int)$owner['id'], $w);
-            log_action(trash_enabled() ? 'trash' : 'delete', $owner['folder'] . '/' . $w);
-        };
-        @set_time_limit(0);
         // « delete » : archive tout juste envoyée pour être importée. Elle ne compte pas dans le quota
-        // (elle va disparaître) et elle est retirée même si l'extraction échoue (sinon elle resterait publiée).
+        // (elle va disparaître) et elle est retirée quoi qu'il arrive, même si l'import est refusé ou échoue
+        // (sinon elle resterait publiée sur le site).
         $del = !empty($_POST['delete']);
+        $wiped = []; // éléments remplacés (« Tout remplacer »), déjà à la corbeille
         try {
+            $parent = dirname($rel) === '.' ? '' : dirname($rel);
+            if (isset($_POST['dest'])) {
+                $dest = clean_rel((string)$_POST['dest']);
+            } else {
+                $base = pathinfo($rel, PATHINFO_FILENAME);
+                if (!valid_name($base)) $base = 'archive';
+                $dest = ltrim($parent . '/' . unique_name(abs_path($root, $parent), $base), '/');
+            }
+            // Archive d'un site suspendu : son contenu ne sort pas du dossier du site (ni copie ailleurs,
+            // ni suppression de l'archive). Refus sans rien toucher : l'archive reste où elle est.
+            if ($guardBlocked) foreach (sites_blocked_of((int)$owner['id']) as $b) {
+                if (strpos($rel, $b['path'] . '/') === 0 && strpos($dest . '/', $b['path'] . '/') !== 0) {
+                    $del = false;
+                    throw new RuntimeException(site_blocked_error($b, $rel, 'extrait hors du dossier du site'));
+                }
+            }
+            // « wipe » (« Tout remplacer ») : éléments du dossier de destination à mettre à la corbeille avant
+            // l'extraction. zip_extract() ne les efface qu'une fois le quota vérifié : si l'archive ne tient pas,
+            // le site garde son contenu.
+            $wipe = [];
+            foreach ((array)($_POST['wipe'] ?? []) as $w) {
+                if (!is_string($w)) continue;
+                $w = clean_rel($w);
+                if ($w === '' || $w === $rel) continue;
+                if (strpos($rel, $w . '/') === 0) throw new RuntimeException('L’archive ne peut pas faire partie des éléments remplacés.');
+                $checkBlocked($w, 'remplacé');
+                $wipe[] = $w;
+            }
+            $onWipe = function (string $w) use ($owner, $me, &$wiped): void {
+                trash_put($owner, $w, (int)$me['id']);
+                $wiped[] = $w;
+                log_action(trash_enabled() ? 'trash' : 'delete', $owner['folder'] . '/' . $w);
+            };
+            if (function_exists('set_time_limit')) @set_time_limit(0);
+            if ($del) {
+                // Nom caché le temps de l'extraction : une entrée du ZIP qui porte le nom de l'archive ne peut
+                // ni l'écraser ni être effacée avec elle. (Les noms en « . » ne sont jamais servis par les sites.)
+                $hidden = dirname($abs) . '/' . zip_temp_name(true);
+                if (@rename($abs, $hidden)) {
+                    $abs = $hidden;
+                    register_shutdown_function(function () use ($hidden) { if (is_file($hidden)) @unlink($hidden); }); // erreur fatale
+                }
+            }
             $r = zip_extract($owner, $abs, $dest, !empty($_POST['strip']), $del ? (int)filesize($abs) : 0, $wipe, $onWipe);
         } finally {
             if ($del) @unlink($abs);
+            // Liens de partage et sites des éléments remplacés : supprimés, sauf si le ZIP a recréé leur chemin
+            // (un fichier remplacé au même endroit garde son lien, comme avec « Mettre à jour »).
+            foreach ($wiped as $w) {
+                shares_deleted((int)$owner['id'], $w, $root);
+                sites_deleted((int)$owner['id'], $w, $root);
+            }
         }
         log_action('unzip', $owner['folder'] . '/' . $rel . ' → /' . $dest . ' (' . $r['files'] . ' fichiers)');
         json_out(['ok' => true, 'dest' => $dest] + $r);

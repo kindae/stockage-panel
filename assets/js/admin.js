@@ -14,6 +14,9 @@
    *   <input data-filter-q>  <select data-filter-attr="tags">
    * Éléments filtrés : [data-search] dans #cible ; data-tags="admin inactive"…
    * Les titres [data-day] suivis d'une liste vide sont masqués (journal). */
+  // Identifiants « @membre » de toute la page (membres, sites…) : « @bob » désigne exactement bob, même dans
+  // une liste où bob n'apparaît pas (onglet Sites quand bob n'a pas de site : aucun résultat, pas « @bobby »).
+  const known = new Set($$('[data-search]').flatMap(el => fold(el.dataset.search).split(/\s+/).filter(w => w.length > 1 && w[0] === '@')));
   $$('[data-filter]').forEach(box => {
     const target = $(box.dataset.filter);
     if (!target) return;
@@ -31,7 +34,7 @@
       let shown = 0, matched = 0;
       // « @identifiant » complet désigne exactement ce membre (« @bob » ne correspond pas à « @bobby »).
       // Un début d'identifiant (« @ali ») ou un domaine (« @gmail.com ») reste une recherche partielle.
-      const exact = new Set(words.filter(w => w.length > 1 && w[0] === '@' && items.some(i => i.words.includes(w))));
+      const exact = new Set(words.filter(w => w.length > 1 && w[0] === '@' && known.has(w)));
       items.forEach(({ el, text, words: own }) => {
         let ok = words.every(w => (exact.has(w) ? own.includes(w) : text.includes(w)));
         selects.forEach(s => {

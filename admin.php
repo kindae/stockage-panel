@@ -124,7 +124,7 @@ function admin_log_row(array $l, bool $relative): string {
         $detail = ['sites' => 'Héberger des sites', 'storage' => 'Stocker des fichiers', 'both' => 'Les deux'][$detail] ?? $detail;
     }
     $title = fmt_dt($l['created_at'], 'd/m/Y à H:i') . ($l['ip'] ? ' · IP ' . $l['ip'] : '');
-    $search = mb_strtolower($name . ' ' . ($l['username'] ?? '') . ' ' . $label . ' ' . $l['action'] . ' ' . $detail);
+    $search = mb_strtolower($name . ' ' . ($l['username'] !== null ? $l['username'] . ' @' . $l['username'] : '') . ' ' . $label . ' ' . $l['action'] . ' ' . $detail);
     return '<li class="adm-log" data-search="' . e($search) . '">' . $who
         . '<div class="adm-log-body"><div class="adm-log-line"><strong>' . e($name) . '</strong>'
         . '<span class="adm-act' . ($tone !== '' ? ' t-' . e($tone) : '') . '">' . icon($ic) . '<span>' . e($label) . '</span></span></div>'

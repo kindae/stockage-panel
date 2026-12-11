@@ -90,7 +90,7 @@
         <button type="button" class="btn soft" data-act="upload">${ic('upload')}<span>Envoyer</span></button>
         ${siteMode && cfg.zip ? `<button type="button" class="btn soft hide-sm" data-act="zip">${ic('package')}<span>Importer un ZIP</span></button>` : ''}
         <label class="input-icon fm-search">${ic('search')}<input type="search" data-search enterkeyhint="search"
-          placeholder="${siteMode ? 'Rechercher…' : 'Rechercher un fichier…'}" aria-label="${siteMode ? 'Rechercher dans le site' : 'Rechercher'}" title="Raccourci : /"></label>
+          placeholder="Rechercher…" aria-label="${siteMode ? 'Rechercher dans le site' : 'Rechercher un fichier'}" title="Raccourci : /"></label>
         <span class="spacer"></span>
         <button type="button" class="btn ghost icon" data-act="share-cwd" title="Partager ce dossier" aria-label="Partager ce dossier">${ic('link')}</button>
         <div class="segmented icons" role="group" aria-label="Affichage">
@@ -824,7 +824,8 @@
       };
       /** Enregistre les options saisies (lève une erreur en cas d'échec). */
       const saveOpts = () => {
-        if (saving) return saving;
+        // Déjà en cours : on attend sa fin, puis on enregistre ce qui a été saisi entre-temps.
+        if (saving) return saving.catch(() => {}).then(() => (dirty ? saveOpts() : undefined));
         const v = k => $(`[data-o=${k}]`, box), sv = $('[data-saveopts]', box);
         const sent = optVals(), n = edits;
         sv?.classList.add('loading');
@@ -1159,7 +1160,7 @@
       if (x.state === 'wait') stEl.textContent = 'En attente';
       else if (x.state === 'run') { const p = x.file.size ? Math.round(x.loaded / x.file.size * 100) : 100; stEl.textContent = x.extracting ? 'Extraction…' : p + ' %'; bar.style.width = (x.extracting ? 100 : p) + '%'; }
       else if (x.state === 'done') { stEl.textContent = x.note || 'Envoyé'; bar.style.width = '100%'; }
-      else stEl.innerHTML = (bar.style.width = '100%', '') + esc(x.error || 'Échec') + (x.error === 'Annulé' || /volumineux|insuffisant/i.test(x.error || '') ? '' : ` · <button type="button" class="linklike" data-retry="${x.id}">Réessayer</button>`);
+      else stEl.innerHTML = (bar.style.width = '100%', '') + esc(x.error || 'Échec') + (x.error === 'Annulé' || /volumineux|insuffisant|endommagée|aucun fichier|suspendu|trop grande/i.test(x.error || '') ? '' : ` · <button type="button" class="linklike" data-retry="${x.id}">Réessayer</button>`);
       paintHead();
     }
     function paintHead() {
@@ -1300,13 +1301,15 @@
       let wipe = null;
       if (siteRoot && !st.results && st.items.length) {
         // Le site contient déjà des fichiers : mettre à jour (fusion) ou tout remplacer.
+        // Sites publiés dans ses sous-dossiers : « Tout remplacer » les supprime, sauf si le ZIP recrée leur dossier.
+        const nSites = st.items.reduce((n, x) => n + (x.sites || 0), 0);
         const r = await modal({
           title: 'Importer « ' + file.name + ' »', icon: 'package',
           body: `<p class="text-2">Votre site contient déjà des fichiers. Que voulez-vous faire ?</p>
             <ul class="text-2 small">
               <li><strong>Mettre à jour</strong> : les fichiers du ZIP remplacent ceux qui portent le même nom ; les autres fichiers du site sont conservés.</li>
               <li><strong>Tout remplacer</strong> : le contenu actuel du site est remplacé par celui du ZIP. L’ancien contenu est ${cfg.trash ? 'mis à la corbeille (vous pourrez le restaurer)' : '<strong>supprimé définitivement</strong>'}. Si le ZIP est illisible ou trop gros, rien n’est modifié.</li>
-            </ul>`,
+            </ul>${nSites ? `<div class="alert danger">${ic('globe')}<div>Avec « Tout remplacer », ${nSites > 1 ? `les ${nSites} sites publiés dans ses sous-dossiers seront supprimés` : 'le site publié dans un de ses sous-dossiers sera supprimé'} et ne ${nSites > 1 ? 'seront' : 'sera'} plus en ligne, sauf si le ZIP contient de nouveau ${nSites > 1 ? 'leur dossier' : 'son dossier'}.${cfg.trash ? ` Restaurer l’ancien contenu depuis la corbeille ne ${nSites > 1 ? 'les' : 'le'} republie pas.` : ''}</div></div>` : ''}`,
           actions: [{ label: 'Annuler', cancel: true, variant: 'ghost' },
             { label: 'Tout remplacer', value: 'replace', variant: cfg.trash ? 'soft' : 'danger' },
             { label: 'Mettre à jour', value: 'update', variant: 'primary', icon: 'package', autofocus: true }],

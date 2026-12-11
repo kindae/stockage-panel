@@ -440,12 +440,13 @@ function sites_moved(int $uid, string $old, string $new): void {
 }
 
 /** Le dossier d'un ou plusieurs sites a été supprimé : les sites concernés disparaissent. */
-function sites_deleted(int $uid, string $rel): void {
+function sites_deleted(int $uid, string $rel, ?string $root = null): void {
     $st = db()->prepare('SELECT id, path, slug FROM sites WHERE user_id = ?');
     $st->execute([$uid]);
     $del = db()->prepare('DELETE FROM sites WHERE id = ?');
     foreach ($st->fetchAll() as $r) {
         if ($rel !== '' && $r['path'] !== $rel && strpos($r['path'], $rel . '/') !== 0) continue;
+        if ($root !== null && is_dir($root . '/' . $r['path'])) continue; // $root : seulement si le dossier n'existe plus
         $del->execute([$r['id']]);
     }
 }
